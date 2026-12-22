@@ -1,3 +1,4 @@
+mod notifications;
 mod storage;
 mod tray;
 
@@ -26,6 +27,12 @@ fn save_data(app: tauri::AppHandle, json: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn backup_data(app: tauri::AppHandle, name: String) -> Result<(), String> {
+    let dir = resolve_data_dir(&app)?;
+    storage::backup(&dir, &name).map_err(|err| err.to_string())
+}
+
+#[tauri::command]
 fn set_tray_alert(app: tauri::AppHandle, alert: bool) -> Result<(), String> {
     tray::set_alert(&app, alert)
 }
@@ -34,6 +41,16 @@ fn set_tray_alert(app: tauri::AppHandle, alert: bool) -> Result<(), String> {
 fn report_load_error(app: tauri::AppHandle) -> Result<(), String> {
     tray::show_main_window(&app);
     tray::set_alert(&app, true)
+}
+
+#[tauri::command]
+fn notifications_blocked(app: tauri::AppHandle) -> bool {
+    notifications::blocked(&app.config().identifier)
+}
+
+#[tauri::command]
+fn open_notification_settings() -> Result<(), String> {
+    notifications::open_settings().map_err(|err| err.to_string())
 }
 
 #[tauri::command]
@@ -74,10 +91,13 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             load_data,
             save_data,
+            backup_data,
             data_path,
             set_tray_alert,
             write_file,
-            report_load_error
+            report_load_error,
+            notifications_blocked,
+            open_notification_settings
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

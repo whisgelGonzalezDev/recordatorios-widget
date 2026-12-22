@@ -22,11 +22,32 @@ export interface Settings {
   autostart: boolean;
 }
 
+export type CategoryColor =
+  | 'blue' | 'purple' | 'green' | 'red' | 'amber' | 'teal' | 'pink' | 'gray';
+
+export type CategoryIcon =
+  | 'card' | 'tv' | 'tag' | 'home' | 'bolt' | 'water' | 'wifi' | 'phone'
+  | 'car' | 'health' | 'education' | 'shield' | 'gym' | 'gift' | 'bank' | 'cart';
+
+export interface Category {
+  name: string;
+  color: CategoryColor;
+  icon: CategoryIcon;
+}
+
+export interface Onboarding {
+  seenRelease: string | null;
+  baseRelease: string | null;
+  doneSteps: string[];
+  checklistDismissed: boolean;
+}
+
 export interface AppData {
-  version: 1;
+  version: 2;
   items: Item[];
-  categories: string[];
+  categories: Category[];
   settings: Settings;
   lastPaid: Item | null;
   lastDailyDate: string | null;
+  onboarding: Onboarding;
 }

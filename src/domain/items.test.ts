@@ -18,9 +18,14 @@ function makeDraft(overrides: Partial<Draft> = {}): Draft {
 describe('emptyData', () => {
   it('returns default structure, categories, and settings', () => {
     expect(emptyData()).toEqual({
-      version: 1,
+      version: 2,
       items: [],
-      categories: ['Pago', 'Suscripción', 'Otro'],
+      categories: [
+        { name: 'Pago', color: 'blue', icon: 'card' },
+        { name: 'Suscripción', color: 'purple', icon: 'tv' },
+        { name: 'Otro', color: 'green', icon: 'tag' },
+      ],
+      onboarding: { seenRelease: null, baseRelease: null, doneSteps: [], checklistDismissed: false },
       settings: { defaultCurrency: 'USD', autostart: true },
       lastPaid: null,
       lastDailyDate: null,
@@ -66,8 +71,8 @@ describe('addItems', () => {
       makeDraft({ category: 'SUSCRIPCIÓN' }),
     ]);
 
-    expect(initial.categories).toEqual(['Pago', 'Suscripción', 'Otro']);
-    expect(next.categories).toEqual(['Pago', 'Suscripción', 'Otro', 'Impuestos']);
+    expect(initial.categories.map((c) => c.name)).toEqual(['Pago', 'Suscripción', 'Otro']);
+    expect(next.categories.map((c) => c.name)).toEqual(['Pago', 'Suscripción', 'Otro', 'Impuestos']);
   });
 });
 

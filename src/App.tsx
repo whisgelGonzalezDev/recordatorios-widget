@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { ArrowLeft, FileSpreadsheet, Plus, Settings as SettingsIcon, Shapes } from 'lucide-react';
+import { sendNotification } from '@tauri-apps/plugin-notification';
 import type { FormEvent } from 'react';
 import {
   disable as disableAutostart,
@@ -18,18 +20,34 @@ import { useAppData } from './useAppData';
 import { useScheduler } from './useScheduler';
 import { ImportDialog } from './ui/ImportDialog';
 import { ItemForm } from './ui/ItemForm';
-import { ItemList } from './ui/ItemList';
+import { Home } from './ui/Home';
+import { CategoryManager } from './ui/CategoryManager';
+import { Checklist } from './ui/Checklist';
+import { Slides } from './ui/Slides';
+import { NotificationsOff, TestResult, type TestState } from './ui/NotificationGuide';
+import { useNotificationsBlocked } from './useNotificationsBlocked';
+import { completeStep, dismissChecklist, markSeen, pendingSlides, restartTour, visibleSteps } from './domain/onboarding';
+import type { StepId } from './domain/releases';
 import './App.css';
 
 function App() {
   const { data, error, dataPath, isDataError, apply } = useAppData();
   const [today, setToday] = useState(() => todayISO(new Date()));
   const [editing, setEditing] = useState<Item | null | undefined>(undefined);
-  const [showImport, setShowImport] = useState(false);
-  const [showSettings, setShowSettings] = useState(false);
+  const [view, setView] = useState<'home' | 'import' | 'categories' | 'settings'>('home');
   const [currencyDraft, setCurrencyDraft] = useState('');
+  const [notice, setNotice] = useState<string | null>(null);
+  const [filter, setFilter] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (notice === null) return;
+    const id = window.setTimeout(() => setNotice(null), 6_000);
+    return () => window.clearTimeout(id);
+  }, [notice]);
 
   useScheduler(data, apply);
+  const { blocked, refresh, openSettings: openNotificationSettings } = useNotificationsBlocked();
+  const [testState, setTestState] = useState<TestState>(null);
 
   const autostartEnabled = data?.settings.autostart;
 
@@ -107,152 +125,158 @@ function App() {
     );
   }
 
-  function handleSaveItem(draft: Draft) {
-    if (editing === null) {
-      apply((current) => addItems(current, [draft]));
-    } else if (editing !== undefined) {
-      const targetId = editing.id;
-      apply((current) => updateItem(current, targetId, draft));
-    }
+  const current = data;
+  const finishStep = (id: StepId) => apply((d) => completeStep(d, id));
+
+  function goHome() {
     setEditing(undefined);
+    setView('home');
+    setNotice(null);
   }
 
-  function handleToggleSettings() {
-    if (!showSettings && data !== null) {
-      setCurrencyDraft(data.settings.defaultCurrency);
+  function openSettings() {
+    setCurrencyDraft(current.settings.defaultCurrency);
+    setNotice(null);
+    setView('settings');
+  }
+
+  function handleSaveItem(draft: Draft) {
+    if (editing === null) {
+      apply((d) => completeStep(addItems(d, [draft]), 'create'));
+    } else if (editing !== undefined) {
+      const targetId = editing.id;
+      apply((d) => updateItem(d, targetId, draft));
     }
-    setShowSettings((open) => !open);
+    goHome();
   }
 
   function handleSaveCurrency(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const nextCurrency = currencyDraft.trim().toUpperCase();
     if (nextCurrency === '') return;
-
-    apply((current) => ({
-      ...current,
-      settings: {
-        ...current.settings,
-        defaultCurrency: nextCurrency,
-      },
-    }));
-    setShowSettings(false);
+    apply((d) => ({ ...d, settings: { ...d.settings, defaultCurrency: nextCurrency } }));
+    setNotice('Moneda guardada.');
   }
 
   function handleToggleAutostart(enabled: boolean) {
-    apply((current) => ({
-      ...current,
-      settings: {
-        ...current.settings,
-        autostart: enabled,
-      },
-    }));
+    apply((d) => ({ ...d, settings: { ...d.settings, autostart: enabled } }));
   }
 
   function handleImport(drafts: Draft[]) {
     if (drafts.length > 0) {
-      apply((current) => addItems(current, drafts));
+      apply((d) => completeStep(addItems(d, drafts), 'import'));
     }
-    setShowImport(false);
+    goHome();
   }
 
-  const isMainView = editing === undefined && !showImport;
+  async function sendTestNotification() {
+    setNotice(null);
+    // Sending while Windows has toasts off would claim success for something nobody sees.
+    if (await refresh()) {
+      setTestState('help');
+      return;
+    }
+    try {
+      sendNotification({ title: 'Recordatorios', body: 'Así se verá un aviso de vencimiento.' });
+      setTestState('asking');
+    } catch {
+      setNotice('No se pudo enviar el aviso de prueba.');
+    }
+  }
+
+  function confirmTest() {
+    setTestState(null);
+    setNotice('Listo, los avisos funcionan.');
+    finishStep('test');
+  }
+
+  function openStep(id: StepId) {
+    if (id === 'create') setEditing(null);
+    else if (id === 'import') setView('import');
+    else if (id === 'category') setView('categories');
+    else if (id === 'test') void sendTestNotification();
+    else {
+      openSettings();
+      finishStep('autostart');
+    }
+  }
+
+  const slides = pendingSlides(data.onboarding);
+  if (slides.length > 0) {
+    return (
+      <main className="app-shell">
+        <Slides slides={slides} onDone={() => apply(markSeen)} />
+      </main>
+    );
+  }
+
+  const isHome = editing === undefined && view === 'home';
+  const steps = visibleSteps(data.onboarding);
+  const showChecklist = !data.onboarding.checklistDismissed && steps.some((s) => !s.done);
+  const checklist = showChecklist ? (
+    <Checklist
+      steps={steps}
+      folded={data.items.length > 0}
+      onOpen={openStep}
+      onDismiss={() => apply(dismissChecklist)}
+    />
+  ) : null;
 
   return (
     <main className="app-shell">
       <header className="app-header">
         <h1>Recordatorios</h1>
-        {isMainView && (
+        {isHome && (
           <div className="header-actions">
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={() => {
-                setShowSettings(false);
-                setShowImport(true);
-              }}
-            >
-              Importar
+            <button type="button" className="icon-btn" title="Importar" aria-label="Importar" onClick={() => setView('import')}>
+              <FileSpreadsheet size={18} aria-hidden />
             </button>
-            <button
-              type="button"
-              className="btn btn-sm"
-              aria-expanded={showSettings}
-              onClick={handleToggleSettings}
-            >
-              Ajustes
+            <button type="button" className="icon-btn" title="Categorías" aria-label="Categorías" onClick={() => setView('categories')}>
+              <Shapes size={18} aria-hidden />
             </button>
-            <button
-              type="button"
-              className="btn btn-sm btn-primary"
-              onClick={() => {
-                setShowSettings(false);
-                setEditing(null);
-              }}
-            >
-              Agregar
+            <button type="button" className="icon-btn" title="Ajustes" aria-label="Ajustes" onClick={openSettings}>
+              <SettingsIcon size={18} aria-hidden />
+            </button>
+            <button type="button" className="icon-btn icon-btn--primary" title="Agregar" aria-label="Agregar" onClick={() => setEditing(null)}>
+              <Plus size={20} aria-hidden />
             </button>
           </div>
         )}
+        {view === 'settings' && editing === undefined && (
+          <button type="button" className="icon-btn" title="Volver" aria-label="Volver" onClick={goHome}>
+            <ArrowLeft size={18} aria-hidden />
+          </button>
+        )}
       </header>
 
-      {error !== null && (
-        <div className="banner banner-error" role="alert">
-          {error}
-        </div>
+      {error !== null && <div className="banner banner-error" role="alert">{error}</div>}
+      {notice !== null && <div className="banner banner-undo" role="status">{notice}</div>}
+
+      {isHome && blocked && testState === null && (
+        <NotificationsOff onOpenSettings={openNotificationSettings} />
+      )}
+      {editing === undefined && (view === 'home' || view === 'settings') && (
+        <TestResult
+          state={testState}
+          onYes={confirmTest}
+          onNo={() => setTestState('help')}
+          onRetry={() => void sendTestNotification()}
+          onClose={() => setTestState(null)}
+          onOpenSettings={openNotificationSettings}
+        />
       )}
 
-      {isMainView && showSettings && (
-        <form className="settings-panel" onSubmit={handleSaveCurrency}>
-          <label htmlFor="default-currency">Moneda por defecto</label>
-          <div className="settings-row">
-            <input
-              id="default-currency"
-              type="text"
-              maxLength={10}
-              value={currencyDraft}
-              onChange={(e) => setCurrencyDraft(e.currentTarget.value)}
-              placeholder="USD"
-            />
-            <button type="submit" className="btn btn-sm btn-primary">
-              Guardar
-            </button>
-          </div>
-          <label className="settings-checkbox" htmlFor="autostart-enabled">
-            <input
-              id="autostart-enabled"
-              type="checkbox"
-              checked={data.settings.autostart}
-              onChange={(e) => handleToggleAutostart(e.currentTarget.checked)}
-            />
-            <span>Iniciar con Windows</span>
-          </label>
-        </form>
-      )}
-
-      {isMainView && data.lastPaid !== null && (
+      {isHome && data.lastPaid !== null && (
         <div className="banner banner-undo">
           <span className="undo-text">
             Pagado: <strong>{data.lastPaid.name}</strong>
           </span>
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={() => apply(undoPaid)}
-          >
-            Deshacer
-          </button>
+          <button type="button" className="btn btn-sm" onClick={() => apply(undoPaid)}>Deshacer</button>
         </div>
       )}
 
       <section className="app-content">
-        {showImport ? (
-          <ImportDialog
-            data={data}
-            onImport={handleImport}
-            onCancel={() => setShowImport(false)}
-          />
-        ) : editing !== undefined ? (
+        {editing !== undefined ? (
           <ItemForm
             key={editing?.id ?? 'new'}
             initialItem={editing}
@@ -260,19 +284,62 @@ function App() {
             defaultCurrency={data.settings.defaultCurrency}
             today={today}
             onSave={handleSaveItem}
-            onCancel={() => setEditing(undefined)}
+            onCancel={goHome}
+            onDelete={
+              editing === null
+                ? undefined
+                : () => {
+                    const targetId = editing.id;
+                    apply((d) => deleteItem(d, targetId));
+                    goHome();
+                  }
+            }
           />
+        ) : view === 'import' ? (
+          <ImportDialog data={data} onImport={handleImport} onCancel={goHome} />
+        ) : view === 'categories' ? (
+          <CategoryManager
+            data={data}
+            onChange={(change) => apply((d) => completeStep(change(d), 'category'))}
+            onClose={goHome}
+          />
+        ) : view === 'settings' ? (
+          <div className="panel">
+            <form className="field" onSubmit={handleSaveCurrency}>
+              <label htmlFor="default-currency">Moneda por defecto</label>
+              <div className="settings-row">
+                <input id="default-currency" maxLength={10} value={currencyDraft} onChange={(e) => setCurrencyDraft(e.currentTarget.value)} />
+                <button type="submit" className="btn btn-primary">Guardar</button>
+              </div>
+            </form>
+            <label className="settings-checkbox">
+              <input type="checkbox" checked={data.settings.autostart} onChange={(e) => handleToggleAutostart(e.currentTarget.checked)} />
+              <span>Iniciar con Windows</span>
+            </label>
+            <button type="button" className="btn" onClick={() => void sendTestNotification()}>Probar aviso</button>
+            <button type="button" className="btn" onClick={() => { goHome(); apply(restartTour); }}>
+              Ver el recorrido de nuevo
+            </button>
+          </div>
+        ) : data.items.length === 0 ? (
+          checklist ?? (
+            <div className="empty-hero">
+              <p className="hero-title">Nada pendiente</p>
+              <p className="hero-sub">Agrega lo próximo que no quieras olvidar.</p>
+              <button type="button" className="btn btn-primary btn-wide" onClick={() => setEditing(null)}>
+                Agregar recordatorio
+              </button>
+            </div>
+          )
         ) : (
-          <ItemList
-            items={data.items}
+          <Home
+            filter={filter}
+            onFilter={setFilter}
+            data={data}
             today={today}
-            defaultCurrency={data.settings.defaultCurrency}
-            onPay={(id) => apply((current) => payItem(current, id))}
-            onEdit={(item) => {
-              setShowSettings(false);
-              setEditing(item);
-            }}
-            onDelete={(id) => apply((current) => deleteItem(current, id))}
+            onPay={(id) => apply((d) => payItem(d, id))}
+            onEdit={setEditing}
+            footer={checklist}
           />
         )}
       </section>

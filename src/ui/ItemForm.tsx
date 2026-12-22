@@ -1,15 +1,18 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { parseAmount } from '../domain/amount';
-import type { Draft, Item, Repeat } from '../domain/types';
+import type { Category, Draft, Item, Repeat } from '../domain/types';
+import { CategoryBadge } from './CategoryBadge';
+import { findCategory } from '../domain/categories';
 
 interface ItemFormProps {
   initialItem: Item | null;
-  categories: string[];
+  categories: Category[];
   defaultCurrency: string;
   today: string;
   onSave: (draft: Draft) => void;
   onCancel: () => void;
+  onDelete?: () => void;
 }
 
 export function ItemForm({
@@ -19,11 +22,14 @@ export function ItemForm({
   today,
   onSave,
   onCancel,
+  onDelete,
 }: ItemFormProps) {
   const [name, setName] = useState(initialItem?.name ?? '');
   const [category, setCategory] = useState(
-    initialItem?.category ?? categories[0] ?? 'Pago',
+    initialItem?.category ?? categories[0]?.name ?? 'Otro',
   );
+  const [isNewCategory, setIsNewCategory] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [dueDate, setDueDate] = useState(initialItem?.dueDate ?? today);
   const [repeat, setRepeat] = useState<Repeat>(initialItem?.repeat ?? 'none');
   const [amount, setAmount] = useState(
@@ -121,22 +127,38 @@ export function ItemForm({
         />
       </div>
 
-      <div className="field">
-        <label htmlFor="item-category">Categoría *</label>
-        <input
-          id="item-category"
-          type="text"
-          list="recordatorios-categories"
-          value={category}
-          onChange={(e) => setCategory(e.currentTarget.value)}
-          placeholder="Pago, Suscripción, Otro o nueva"
-        />
-        <datalist id="recordatorios-categories">
-          {categories.map((entry) => (
-            <option key={entry} value={entry} />
-          ))}
-        </datalist>
+      <div className="preview-line">
+        <CategoryBadge category={isNewCategory ? undefined : findCategory(categories, category)} />
+        <div className="field">
+          <label htmlFor="item-category">Categoría *</label>
+          <select
+            id="item-category"
+            value={isNewCategory ? '' : category}
+            onChange={(e) => {
+              const value = e.currentTarget.value;
+              setIsNewCategory(value === '');
+              setCategory(value);
+            }}
+          >
+            {categories.map((entry) => (
+              <option key={entry.name} value={entry.name}>{entry.name}</option>
+            ))}
+            <option value="">Nueva categoría...</option>
+          </select>
+        </div>
       </div>
+      {isNewCategory && (
+        <div className="field">
+          <label htmlFor="item-new-category">Nombre de la nueva categoría *</label>
+          <input
+            id="item-new-category"
+            type="text"
+            maxLength={30}
+            value={category}
+            onChange={(e) => setCategory(e.currentTarget.value)}
+          />
+        </div>
+      )}
 
       <div className="field-row">
         <div className="field">
@@ -214,7 +236,22 @@ export function ItemForm({
         />
       </div>
 
+      {confirmingDelete && onDelete !== undefined && (
+        <div className="confirm-bar" role="alert">
+          <span>¿Eliminar este recordatorio?</span>
+          <div className="confirm-actions">
+            <button type="button" className="btn btn-sm" onClick={() => setConfirmingDelete(false)}>No</button>
+            <button type="button" className="btn btn-sm btn-danger" onClick={onDelete}>Sí, eliminar</button>
+          </div>
+        </div>
+      )}
+
       <div className="form-actions">
+        {onDelete !== undefined && (
+          <button type="button" className="btn btn-ghost btn-ghost-danger push-left" onClick={() => setConfirmingDelete(true)}>
+            Eliminar
+          </button>
+        )}
         <button type="button" className="btn" onClick={onCancel}>
           Cancelar
         </button>
