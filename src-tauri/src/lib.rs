@@ -30,6 +30,11 @@ fn set_tray_alert(app: tauri::AppHandle, alert: bool) -> Result<(), String> {
     tray::set_alert(&app, alert)
 }
 
+#[tauri::command]
+fn write_file(path: String, bytes: Vec<u8>) -> Result<(), String> {
+    std::fs::write(&path, bytes).map_err(|err| err.to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -64,7 +69,8 @@ pub fn run() {
             load_data,
             save_data,
             data_path,
-            set_tray_alert
+            set_tray_alert,
+            write_file
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

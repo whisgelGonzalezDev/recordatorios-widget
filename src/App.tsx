@@ -16,6 +16,7 @@ import {
 import type { Draft, Item } from './domain/types';
 import { useAppData } from './useAppData';
 import { useScheduler } from './useScheduler';
+import { ImportDialog } from './ui/ImportDialog';
 import { ItemForm } from './ui/ItemForm';
 import { ItemList } from './ui/ItemList';
 import './App.css';
@@ -24,6 +25,7 @@ function App() {
   const { data, error, dataPath, isDataError, apply } = useAppData();
   const [today, setToday] = useState(() => todayISO(new Date()));
   const [editing, setEditing] = useState<Item | null | undefined>(undefined);
+  const [showImport, setShowImport] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [currencyDraft, setCurrencyDraft] = useState('');
 
@@ -147,12 +149,31 @@ function App() {
     }));
   }
 
+  function handleImport(drafts: Draft[]) {
+    if (drafts.length > 0) {
+      apply((current) => addItems(current, drafts));
+    }
+    setShowImport(false);
+  }
+
+  const isMainView = editing === undefined && !showImport;
+
   return (
     <main className="app-shell">
       <header className="app-header">
         <h1>Recordatorios</h1>
-        {editing === undefined && (
+        {isMainView && (
           <div className="header-actions">
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => {
+                setShowSettings(false);
+                setShowImport(true);
+              }}
+            >
+              Importar
+            </button>
             <button
               type="button"
               className="btn btn-sm"
@@ -181,7 +202,7 @@ function App() {
         </div>
       )}
 
-      {editing === undefined && showSettings && (
+      {isMainView && showSettings && (
         <form className="settings-panel" onSubmit={handleSaveCurrency}>
           <label htmlFor="default-currency">Moneda por defecto</label>
           <div className="settings-row">
@@ -209,7 +230,7 @@ function App() {
         </form>
       )}
 
-      {editing === undefined && data.lastPaid !== null && (
+      {isMainView && data.lastPaid !== null && (
         <div className="banner banner-undo">
           <span className="undo-text">
             Pagado: <strong>{data.lastPaid.name}</strong>
@@ -225,7 +246,13 @@ function App() {
       )}
 
       <section className="app-content">
-        {editing !== undefined ? (
+        {showImport ? (
+          <ImportDialog
+            data={data}
+            onImport={handleImport}
+            onCancel={() => setShowImport(false)}
+          />
+        ) : editing !== undefined ? (
           <ItemForm
             key={editing?.id ?? 'new'}
             initialItem={editing}
