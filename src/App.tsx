@@ -1,49 +1,200 @@
-import { useState } from "react";
-import reactLogo from "./assets/react.svg";
-import { invoke } from "@tauri-apps/api/core";
-import "./App.css";
+import { useEffect, useState } from 'react';
+import type { FormEvent } from 'react';
+import { todayISO } from './domain/dates';
+import {
+  addItems,
+  deleteItem,
+  payItem,
+  undoPaid,
+  updateItem,
+} from './domain/items';
+import type { Draft, Item } from './domain/types';
+import { useAppData } from './useAppData';
+import { ItemForm } from './ui/ItemForm';
+import { ItemList } from './ui/ItemList';
+import './App.css';
 
 function App() {
-  const [greetMsg, setGreetMsg] = useState("");
-  const [name, setName] = useState("");
+  const { data, error, dataPath, isDataError, apply } = useAppData();
+  const [today, setToday] = useState(() => todayISO(new Date()));
+  const [editing, setEditing] = useState<Item | null | undefined>(undefined);
+  const [showSettings, setShowSettings] = useState(false);
+  const [currencyDraft, setCurrencyDraft] = useState('');
 
-  async function greet() {
-    // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-    setGreetMsg(await invoke("greet", { name }));
+  useEffect(() => {
+    const refreshToday = () => {
+      const next = todayISO(new Date());
+      setToday((prev) => (prev === next ? prev : next));
+    };
+
+    window.addEventListener('focus', refreshToday);
+    document.addEventListener('visibilitychange', refreshToday);
+    return () => {
+      window.removeEventListener('focus', refreshToday);
+      document.removeEventListener('visibilitychange', refreshToday);
+    };
+  }, []);
+
+  if (isDataError || (data === null && error !== null)) {
+    return (
+      <main className="app-shell">
+        <section className="error-screen" role="alert">
+          <h1>
+            {isDataError
+              ? 'No se pudo leer el archivo de datos'
+              : 'Error al cargar los datos'}
+          </h1>
+          <p className="error-message">{error}</p>
+          {isDataError && (
+            <p className="error-hint">
+              La aplicación no modificó ni sobrescribió el archivo.
+            </p>
+          )}
+          <div className="error-path-box">
+            <span className="error-path-label">Ubicación del archivo</span>
+            <code className="error-path">{dataPath ?? 'Ruta no disponible'}</code>
+          </div>
+          <p className="error-hint">
+            Revisa o mueve el archivo y vuelve a abrir la aplicación.
+          </p>
+        </section>
+      </main>
+    );
+  }
+
+  if (data === null) {
+    return (
+      <main className="app-shell">
+        <p className="loading-state">Cargando recordatorios...</p>
+      </main>
+    );
+  }
+
+  function handleSaveItem(draft: Draft) {
+    if (editing === null) {
+      apply((current) => addItems(current, [draft]));
+    } else if (editing !== undefined) {
+      const targetId = editing.id;
+      apply((current) => updateItem(current, targetId, draft));
+    }
+    setEditing(undefined);
+  }
+
+  function handleToggleSettings() {
+    if (!showSettings && data !== null) {
+      setCurrencyDraft(data.settings.defaultCurrency);
+    }
+    setShowSettings((open) => !open);
+  }
+
+  function handleSaveCurrency(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const nextCurrency = currencyDraft.trim().toUpperCase();
+    if (nextCurrency === '') return;
+
+    apply((current) => ({
+      ...current,
+      settings: {
+        ...current.settings,
+        defaultCurrency: nextCurrency,
+      },
+    }));
+    setShowSettings(false);
   }
 
   return (
-    <main className="container">
-      <h1>Welcome to Tauri + React</h1>
+    <main className="app-shell">
+      <header className="app-header">
+        <h1>Recordatorios</h1>
+        {editing === undefined && (
+          <div className="header-actions">
+            <button
+              type="button"
+              className="btn btn-sm"
+              aria-expanded={showSettings}
+              onClick={handleToggleSettings}
+            >
+              Ajustes
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-primary"
+              onClick={() => {
+                setShowSettings(false);
+                setEditing(null);
+              }}
+            >
+              Agregar
+            </button>
+          </div>
+        )}
+      </header>
 
-      <div className="row">
-        <a href="https://vite.dev" target="_blank">
-          <img src="/vite.svg" className="logo vite" alt="Vite logo" />
-        </a>
-        <a href="https://tauri.app" target="_blank">
-          <img src="/tauri.svg" className="logo tauri" alt="Tauri logo" />
-        </a>
-        <a href="https://react.dev" target="_blank">
-          <img src={reactLogo} className="logo react" alt="React logo" />
-        </a>
-      </div>
-      <p>Click on the Tauri, Vite, and React logos to learn more.</p>
+      {error !== null && (
+        <div className="banner banner-error" role="alert">
+          {error}
+        </div>
+      )}
 
-      <form
-        className="row"
-        onSubmit={(e) => {
-          e.preventDefault();
-          greet();
-        }}
-      >
-        <input
-          id="greet-input"
-          onChange={(e) => setName(e.currentTarget.value)}
-          placeholder="Enter a name..."
-        />
-        <button type="submit">Greet</button>
-      </form>
-      <p>{greetMsg}</p>
+      {editing === undefined && showSettings && (
+        <form className="settings-panel" onSubmit={handleSaveCurrency}>
+          <label htmlFor="default-currency">Moneda por defecto</label>
+          <div className="settings-row">
+            <input
+              id="default-currency"
+              type="text"
+              maxLength={10}
+              value={currencyDraft}
+              onChange={(e) => setCurrencyDraft(e.currentTarget.value)}
+              placeholder="USD"
+            />
+            <button type="submit" className="btn btn-sm btn-primary">
+              Guardar
+            </button>
+          </div>
+        </form>
+      )}
+
+      {editing === undefined && data.lastPaid !== null && (
+        <div className="banner banner-undo">
+          <span className="undo-text">
+            Pagado: <strong>{data.lastPaid.name}</strong>
+          </span>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => apply(undoPaid)}
+          >
+            Deshacer
+          </button>
+        </div>
+      )}
+
+      <section className="app-content">
+        {editing !== undefined ? (
+          <ItemForm
+            key={editing?.id ?? 'new'}
+            initialItem={editing}
+            categories={data.categories}
+            defaultCurrency={data.settings.defaultCurrency}
+            today={today}
+            onSave={handleSaveItem}
+            onCancel={() => setEditing(undefined)}
+          />
+        ) : (
+          <ItemList
+            items={data.items}
+            today={today}
+            defaultCurrency={data.settings.defaultCurrency}
+            onPay={(id) => apply((current) => payItem(current, id))}
+            onEdit={(item) => {
+              setShowSettings(false);
+              setEditing(item);
+            }}
+            onDelete={(id) => apply((current) => deleteItem(current, id))}
+          />
+        )}
+      </section>
     </main>
   );
 }

@@ -1,14 +1,47 @@
-use std::io;
+use std::fs;
+use std::io::{self, Write};
 use std::path::Path;
 
 #[allow(unused_variables)]
 pub fn load(dir: &Path) -> io::Result<Option<String>> {
-    todo!()
+    let path = dir.join("data.json");
+    match fs::read_to_string(path) {
+        Ok(contents) => Ok(Some(contents)),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(err) => Err(err),
+    }
 }
 
 #[allow(unused_variables)]
 pub fn save(dir: &Path, json: &str) -> io::Result<()> {
-    todo!()
+    fs::create_dir_all(dir)?;
+
+    let data_path = dir.join("data.json");
+    let tmp_path = dir.join("data.json.tmp");
+    let bak_path = dir.join("data.json.bak");
+
+    {
+        let mut file = fs::File::create(&tmp_path)?;
+        file.write_all(json.as_bytes())?;
+        file.sync_all()?;
+    }
+
+    // Copy before rename so data.json stays intact if backing up or renaming fails.
+    match fs::copy(&data_path, &bak_path) {
+        Ok(_) => {}
+        Err(err) if err.kind() == io::ErrorKind::NotFound => {}
+        Err(err) => {
+            let _ = fs::remove_file(&tmp_path);
+            return Err(err);
+        }
+    }
+
+    if let Err(err) = fs::rename(&tmp_path, &data_path) {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(err);
+    }
+
+    Ok(())
 }
 
 #[cfg(test)]
