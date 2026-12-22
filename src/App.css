@@ -165,6 +165,24 @@ body {
   text-transform: uppercase;
 }
 
+.settings-panel .settings-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 2px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--text);
+  cursor: pointer;
+  user-select: none;
+}
+
+.settings-checkbox input {
+  width: auto;
+  margin: 0;
+  cursor: pointer;
+}
+
 .list-container {
   display: flex;
   flex-direction: column;

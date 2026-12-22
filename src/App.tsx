@@ -1,5 +1,10 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
+import {
+  disable as disableAutostart,
+  enable as enableAutostart,
+  isEnabled as isAutostartEnabled,
+} from '@tauri-apps/plugin-autostart';
 import { todayISO } from './domain/dates';
 import {
   addItems,
@@ -10,6 +15,7 @@ import {
 } from './domain/items';
 import type { Draft, Item } from './domain/types';
 import { useAppData } from './useAppData';
+import { useScheduler } from './useScheduler';
 import { ItemForm } from './ui/ItemForm';
 import { ItemList } from './ui/ItemList';
 import './App.css';
@@ -20,6 +26,35 @@ function App() {
   const [editing, setEditing] = useState<Item | null | undefined>(undefined);
   const [showSettings, setShowSettings] = useState(false);
   const [currencyDraft, setCurrencyDraft] = useState('');
+
+  useScheduler(data, apply);
+
+  const autostartEnabled = data?.settings.autostart;
+
+  useEffect(() => {
+    // Only touch the OS startup entry in production builds so dev runs do not register it.
+    if (!import.meta.env.PROD || autostartEnabled === undefined) return;
+
+    let cancelled = false;
+    async function syncAutostart() {
+      try {
+        const current = await isAutostartEnabled();
+        if (cancelled) return;
+        if (autostartEnabled && !current) {
+          await enableAutostart();
+        } else if (!autostartEnabled && current) {
+          await disableAutostart();
+        }
+      } catch (err) {
+        console.error('No se pudo sincronizar el inicio automático:', err);
+      }
+    }
+
+    void syncAutostart();
+    return () => {
+      cancelled = true;
+    };
+  }, [autostartEnabled]);
 
   useEffect(() => {
     const refreshToday = () => {
@@ -102,6 +137,16 @@ function App() {
     setShowSettings(false);
   }
 
+  function handleToggleAutostart(enabled: boolean) {
+    apply((current) => ({
+      ...current,
+      settings: {
+        ...current.settings,
+        autostart: enabled,
+      },
+    }));
+  }
+
   return (
     <main className="app-shell">
       <header className="app-header">
@@ -152,6 +197,15 @@ function App() {
               Guardar
             </button>
           </div>
+          <label className="settings-checkbox" htmlFor="autostart-enabled">
+            <input
+              id="autostart-enabled"
+              type="checkbox"
+              checked={data.settings.autostart}
+              onChange={(e) => handleToggleAutostart(e.currentTarget.checked)}
+            />
+            <span>Iniciar con Windows</span>
+          </label>
         </form>
       )}
 

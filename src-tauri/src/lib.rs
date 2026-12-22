@@ -1,7 +1,8 @@
 mod storage;
+mod tray;
 
 use std::path::PathBuf;
-use tauri::Manager;
+use tauri::{Manager, WindowEvent};
 
 fn resolve_data_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     app.path().app_data_dir().map_err(|err| err.to_string())
@@ -24,11 +25,47 @@ fn save_data(app: tauri::AppHandle, json: String) -> Result<(), String> {
     storage::save(&dir, &json).map_err(|err| err.to_string())
 }
 
+#[tauri::command]
+fn set_tray_alert(app: tauri::AppHandle, alert: bool) -> Result<(), String> {
+    tray::set_alert(&app, alert)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![load_data, save_data, data_path])
+        // single-instance must be registered first so secondary launches hand off before setup runs.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            tray::show_main_window(app);
+        }))
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec!["--hidden"]),
+        ))
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                // Keep the webview alive in the tray so scheduled checks keep firing.
+                api.prevent_close();
+                let _ = window.hide();
+            }
+        })
+        .setup(|app| {
+            tray::setup(app.handle())?;
+
+            let hidden = std::env::args().any(|arg| arg == "--hidden");
+            if !hidden {
+                tray::show_main_window(app.handle());
+            }
+
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            load_data,
+            save_data,
+            data_path,
+            set_tray_alert
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
