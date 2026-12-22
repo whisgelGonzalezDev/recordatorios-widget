@@ -1,0 +1,4 @@
+set -e
+yarn tsc --noEmit
+yarn vitest run
+cargo test --manifest-path src-tauri/Cargo.toml
