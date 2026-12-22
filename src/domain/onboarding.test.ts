@@ -51,3 +51,17 @@ describe('onboarding', () => {
     expect(compareReleases('0.2.0', '0.2.0')).toBe(0);
   });
 });
+
+describe('dismissed checklist after an update', () => {
+  it('comes back with only the new steps', () => {
+    const next = markSeen(dismissChecklist(upgraded()));
+    expect(next.onboarding.checklistDismissed).toBe(false);
+    expect(next.onboarding.baseRelease).toBe('0.1.0');
+    expect(visibleSteps(next.onboarding).map((s) => s.id)).toEqual(['test', 'category']);
+  });
+
+  it('stays hidden on a new install', () => {
+    const next = markSeen(dismissChecklist(emptyData()));
+    expect(next.onboarding.checklistDismissed).toBe(true);
+  });
+});

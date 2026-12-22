@@ -35,6 +35,13 @@ function App() {
   const [view, setView] = useState<'home' | 'import' | 'categories' | 'settings'>('home');
   const [currencyDraft, setCurrencyDraft] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
+  const [filter, setFilter] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (notice === null) return;
+    const id = window.setTimeout(() => setNotice(null), 6_000);
+    return () => window.clearTimeout(id);
+  }, [notice]);
 
   useScheduler(data, apply);
 
@@ -302,6 +309,8 @@ function App() {
           )
         ) : (
           <Home
+            filter={filter}
+            onFilter={setFilter}
             data={data}
             today={today}
             onPay={(id) => apply((d) => payItem(d, id))}

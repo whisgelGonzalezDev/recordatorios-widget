@@ -34,8 +34,16 @@ const withOnboarding = (data: AppData, change: Partial<Onboarding>): AppData => 
 });
 
 export function markSeen(data: AppData): AppData {
-  if (data.onboarding.seenRelease === APP_RELEASE) return data;
-  return withOnboarding(data, { seenRelease: APP_RELEASE });
+  const { seenRelease, checklistDismissed } = data.onboarding;
+  if (seenRelease === APP_RELEASE) return data;
+  // Hiding the checklist covers the steps known then, not the ones a later release adds.
+  const bringsSteps = seenRelease !== null && newerThan(seenRelease).some((r) => r.steps.length > 0);
+  return withOnboarding(data, {
+    seenRelease: APP_RELEASE,
+    ...(checklistDismissed && bringsSteps
+      ? { checklistDismissed: false, baseRelease: seenRelease }
+      : {}),
+  });
 }
 
 export function completeStep(data: AppData, id: StepId): AppData {

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
 import type { MouseEvent, ReactNode } from 'react';
 import { Check, TriangleAlert } from 'lucide-react';
 import { findCategory } from '../domain/categories';
@@ -16,10 +16,11 @@ interface HomeProps {
   onPay: (id: string) => void;
   onEdit: (item: Item) => void;
   footer?: ReactNode;
+  filter: string | null;
+  onFilter: (name: string | null) => void;
 }
 
-export function Home({ data, today, onPay, onEdit, footer }: HomeProps) {
-  const [filter, setFilter] = useState<string | null>(null);
+export function Home({ data, today, onPay, onEdit, footer, filter, onFilter: setFilter }: HomeProps) {
   const payLockedUntilRef = useRef(0);
   const { items, categories, settings } = data;
 

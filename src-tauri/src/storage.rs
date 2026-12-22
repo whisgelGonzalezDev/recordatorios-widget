@@ -51,7 +51,11 @@ pub fn backup(dir: &Path, name: &str) -> io::Result<()> {
     if target.exists() || !source.exists() {
         return Ok(());
     }
-    fs::copy(source, target).map(|_| ())
+    // A copy cut short must never be mistaken for a finished backup.
+    let partial = dir.join(format!("{name}.tmp"));
+    fs::copy(source, &partial)?;
+    fs::OpenOptions::new().write(true).open(&partial)?.sync_all()?;
+    fs::rename(partial, target)
 }
 
 #[cfg(test)]

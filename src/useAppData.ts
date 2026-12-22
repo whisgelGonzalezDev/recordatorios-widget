@@ -46,7 +46,11 @@ export function useAppData(): UseAppDataResult {
           const raw = await invoke<string | null>('load_data');
           const next = parseData(raw);
           // The old file must be preserved before anything can overwrite it.
-          if (needsBackup(raw)) await invoke('backup_data', { name: 'data.v1.json' });
+          if (needsBackup(raw)) {
+            await invoke('backup_data', { name: 'data.v1.json' }).catch((err: unknown) => {
+              throw new Error(`No se pudo guardar la copia de tus datos: ${String(err)}`);
+            });
+          }
           parsed = next;
           loadError = null;
           break;
