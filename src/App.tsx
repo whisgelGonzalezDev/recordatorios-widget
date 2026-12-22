@@ -256,7 +256,7 @@ function App() {
           <ItemForm
             key={editing?.id ?? 'new'}
             initialItem={editing}
-            categories={data.categories}
+            categories={data.categories.map((c) => c.name)}
             defaultCurrency={data.settings.defaultCurrency}
             today={today}
             onSave={handleSaveItem}

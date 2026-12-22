@@ -44,9 +44,14 @@ pub fn save(dir: &Path, json: &str) -> io::Result<()> {
     Ok(())
 }
 
-#[allow(unused_variables)]
+/// Copies data.json to `name` once; an existing copy is the older, safer one.
 pub fn backup(dir: &Path, name: &str) -> io::Result<()> {
-    todo!()
+    let source = dir.join("data.json");
+    let target = dir.join(name);
+    if target.exists() || !source.exists() {
+        return Ok(());
+    }
+    fs::copy(source, target).map(|_| ())
 }
 
 #[cfg(test)]

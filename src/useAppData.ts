@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import type { AppData } from './domain/types';
-import { DataError, parseData } from './storage';
+import { DataError, needsBackup, parseData } from './storage';
 
 const LOAD_RETRIES = 3;
 const LOAD_RETRY_DELAY_MS = 2_000;
@@ -44,7 +44,10 @@ export function useAppData(): UseAppDataResult {
       for (let attempt = 0; attempt <= LOAD_RETRIES; attempt++) {
         try {
           const raw = await invoke<string | null>('load_data');
-          parsed = parseData(raw);
+          const next = parseData(raw);
+          // The old file must be preserved before anything can overwrite it.
+          if (needsBackup(raw)) await invoke('backup_data', { name: 'data.v1.json' });
+          parsed = next;
           loadError = null;
           break;
         } catch (err) {

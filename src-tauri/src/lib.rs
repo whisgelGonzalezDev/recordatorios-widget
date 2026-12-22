@@ -26,6 +26,12 @@ fn save_data(app: tauri::AppHandle, json: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn backup_data(app: tauri::AppHandle, name: String) -> Result<(), String> {
+    let dir = resolve_data_dir(&app)?;
+    storage::backup(&dir, &name).map_err(|err| err.to_string())
+}
+
+#[tauri::command]
 fn set_tray_alert(app: tauri::AppHandle, alert: bool) -> Result<(), String> {
     tray::set_alert(&app, alert)
 }
@@ -74,6 +80,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             load_data,
             save_data,
+            backup_data,
             data_path,
             set_tray_alert,
             write_file,

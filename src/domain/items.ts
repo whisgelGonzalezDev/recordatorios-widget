@@ -1,35 +1,23 @@
+import { defaultCategories, ensureCategory } from './categories';
 import { addPeriod } from './dates';
 import type { AppData, Draft, Item } from './types';
-
-const INITIAL_CATEGORIES = ['Pago', 'Suscripción', 'Otro'];
 
 function dayOfMonth(date: string): number {
   return Number(date.split('-')[2]);
 }
 
-function resolveCategory(
-  categories: string[],
-  rawCategory: string,
-): { category: string; categories: string[] } {
-  const key = rawCategory.toLowerCase();
-  const existing = categories.find((entry) => entry.toLowerCase() === key);
-  if (existing !== undefined) {
-    return { category: existing, categories };
-  }
-  return { category: rawCategory, categories: [...categories, rawCategory] };
-}
-
 export function emptyData(): AppData {
   return {
-    version: 1,
+    version: 2,
     items: [],
-    categories: [...INITIAL_CATEGORIES],
+    categories: defaultCategories(),
     settings: {
       defaultCurrency: 'USD',
       autostart: true,
     },
     lastPaid: null,
     lastDailyDate: null,
+    onboarding: { seenRelease: null, baseRelease: null, doneSteps: [], checklistDismissed: false },
   };
 }
 
@@ -38,12 +26,12 @@ export function addItems(data: AppData, drafts: Draft[]): AppData {
 
   let categories = data.categories;
   const added: Item[] = drafts.map((draft) => {
-    const resolved = resolveCategory(categories, draft.category);
+    const resolved = ensureCategory(categories, draft.category);
     categories = resolved.categories;
     return {
       ...draft,
       id: crypto.randomUUID(),
-      category: resolved.category,
+      category: resolved.name,
       anchorDay: dayOfMonth(draft.dueDate),
       completed: false,
       pendingAnnounce: true,
@@ -61,7 +49,7 @@ export function updateItem(data: AppData, id: string, draft: Draft): AppData {
   const existing = data.items.find((item) => item.id === id);
   if (existing === undefined) return data;
 
-  const resolved = resolveCategory(data.categories, draft.category);
+  const resolved = ensureCategory(data.categories, draft.category);
   const dueDateChanged = draft.dueDate !== existing.dueDate;
   const repeatChanged = draft.repeat !== existing.repeat;
   const leadDaysChanged = draft.leadDays !== existing.leadDays;
@@ -69,7 +57,7 @@ export function updateItem(data: AppData, id: string, draft: Draft): AppData {
   const updated: Item = {
     ...draft,
     id: existing.id,
-    category: resolved.category,
+    category: resolved.name,
     anchorDay:
       dueDateChanged || repeatChanged
         ? dayOfMonth(draft.dueDate)
