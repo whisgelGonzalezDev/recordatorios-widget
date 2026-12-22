@@ -1,0 +1,66 @@
+export type StepId = 'create' | 'test' | 'import' | 'category' | 'autostart';
+
+export interface Slide {
+  icon: 'bell' | 'tray' | 'import' | 'sparkles';
+  title: string;
+  body: string;
+}
+
+export interface Step {
+  id: StepId;
+  title: string;
+  hint: string;
+}
+
+export interface Release {
+  version: string;
+  slides: Slide[];
+  steps: Step[];
+}
+
+export const INTRO_SLIDES: Slide[] = [
+  {
+    icon: 'bell',
+    title: 'Que nada se te venza',
+    body: 'Te aviso antes de cada pago o suscripción y sigo insistiendo cada día hasta que lo marques como pagado.',
+  },
+  {
+    icon: 'tray',
+    title: 'Siempre junto al reloj',
+    body: 'Arranco con Windows y cerrar la ventana solo me oculta. El icono cambia a rojo cuando algo vence hoy o ya venció.',
+  },
+  {
+    icon: 'import',
+    title: 'Carga todo de una vez',
+    body: 'Descarga la plantilla, pega tus pagos en Excel e impórtalos. Verás los errores antes de guardar nada.',
+  },
+];
+
+// Every visible feature adds its release here; users only see entries newer than what they have seen.
+export const RELEASES: Release[] = [
+  {
+    version: '0.1.0',
+    slides: [],
+    steps: [
+      { id: 'create', title: 'Crea tu primer recordatorio', hint: 'Un pago, una suscripción o lo que sea' },
+      { id: 'import', title: 'Carga varios desde Excel', hint: 'Con la plantilla' },
+      { id: 'autostart', title: 'Revisa el arranque con Windows', hint: 'Para que los avisos no fallen' },
+    ],
+  },
+  {
+    version: '0.2.0',
+    slides: [
+      {
+        icon: 'sparkles',
+        title: 'Novedades',
+        body: 'Categorías con color e icono, una pantalla ordenada por urgencia y el total de lo que viene en 7 días.',
+      },
+    ],
+    steps: [
+      { id: 'test', title: 'Prueba un aviso', hint: 'Comprueba que las notificaciones llegan' },
+      { id: 'category', title: 'Personaliza una categoría', hint: 'Cambia su color o crea otra' },
+    ],
+  },
+];
+
+export const APP_RELEASE = RELEASES[RELEASES.length - 1].version;
