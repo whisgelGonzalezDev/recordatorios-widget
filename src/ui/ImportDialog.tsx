@@ -31,6 +31,11 @@ function formatAmount(draft: Draft): string | null {
   return draft.currency ? `${formatted} ${draft.currency}` : formatted;
 }
 
+function formatLeadDays(leadDays: number): string {
+  if (leadDays === 0) return 'Aviso: mismo día';
+  return `Aviso: ${leadDays} ${leadDays === 1 ? 'día' : 'días'} antes`;
+}
+
 function draftMeta(draft: Draft): string {
   const parts = [
     draft.category,
@@ -41,6 +46,7 @@ function draftMeta(draft: Draft): string {
   if (amount !== null) {
     parts.push(amount);
   }
+  parts.push(formatLeadDays(draft.leadDays));
   return parts.join(' · ');
 }
 
@@ -218,6 +224,9 @@ export function ImportDialog({ data, onImport, onCancel }: ImportDialogProps) {
                   <li key={index} className="import-row">
                     <span className="import-row-name">{draft.name}</span>
                     <span className="import-row-meta">{draftMeta(draft)}</span>
+                    {draft.notes.trim() !== '' && (
+                      <p className="item-notes">{draft.notes}</p>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -245,6 +254,9 @@ export function ImportDialog({ data, onImport, onCancel }: ImportDialogProps) {
                         <span className="import-row-meta">
                           {draftMeta(entry.draft)}
                         </span>
+                        {entry.draft.notes.trim() !== '' && (
+                          <p className="item-notes">{entry.draft.notes}</p>
+                        )}
                       </span>
                     </label>
                   </li>

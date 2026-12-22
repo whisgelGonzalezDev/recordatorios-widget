@@ -1,3 +1,4 @@
+import { parseAmount as parseAmountValue } from '../domain/amount';
 import type { AppData, Draft, Repeat } from '../domain/types';
 import type { RawCellValue, RawRow } from './readFile';
 
@@ -39,6 +40,17 @@ function asTrimmedString(value: RawCellValue | undefined): string {
     return '';
   }
   return String(value).trim();
+}
+
+function formatNotes(value: RawCellValue | undefined): string {
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) {
+      return '';
+    }
+    // Excel serial dates are decoded at UTC midnight regardless of local timezone.
+    return `${pad2(value.getUTCDate())}/${pad2(value.getUTCMonth() + 1)}/${String(value.getUTCFullYear()).padStart(4, '0')}`;
+  }
+  return asTrimmedString(value);
 }
 
 function isEmptyRow(cells: Record<string, RawCellValue>): boolean {
@@ -114,52 +126,20 @@ function parseAmount(
     return { value: undefined };
   }
 
-  if (typeof value === 'number') {
-    if (!Number.isFinite(value)) {
-      return { value: undefined, error: 'El monto no es un número válido.' };
-    }
-    if (value < 0) {
-      return { value: undefined, error: 'El monto no puede ser negativo.' };
-    }
-    return { value };
-  }
-
-  if (typeof value !== 'string') {
-    return { value: undefined, error: 'El monto no es un número válido.' };
-  }
-
-  const cleaned = value.replace(/[\s\u00a0$€£]/g, '');
-  if (cleaned === '') {
+  if (typeof value === 'string' && value.trim() === '') {
     return { value: undefined };
   }
-  if (cleaned.startsWith('-')) {
-    return { value: undefined, error: 'El monto no puede ser negativo.' };
-  }
 
-  let normalized = cleaned;
-  const hasComma = cleaned.includes(',');
-  const hasDot = cleaned.includes('.');
-
-  if (hasComma && hasDot) {
-    if (cleaned.lastIndexOf(',') > cleaned.lastIndexOf('.')) {
-      normalized = cleaned.replace(/\./g, '').replace(',', '.');
-    } else {
-      normalized = cleaned.replace(/,/g, '');
-    }
-  } else if (hasComma) {
-    normalized = cleaned.replace(',', '.');
-  }
-
-  if (!/^\d+(\.\d+)?$/.test(normalized)) {
+  if (typeof value !== 'number' && typeof value !== 'string') {
     return { value: undefined, error: 'El monto no es un número válido.' };
   }
 
-  const numeric = Number(normalized);
-  if (!Number.isFinite(numeric) || numeric < 0) {
-    return { value: undefined, error: 'El monto no es un número válido.' };
+  const result = parseAmountValue(value);
+  if ('error' in result) {
+    return { value: undefined, error: result.error };
   }
 
-  return { value: numeric };
+  return { value: result.amount };
 }
 
 function parseLeadDays(value: RawCellValue | undefined): { value?: number; error?: string } {
@@ -264,10 +244,10 @@ export function parseRows(rows: RawRow[], data: AppData): ParseRowsResult {
 
     const rawCurrency = asTrimmedString(entry.cells['Moneda']).toUpperCase();
     const currency =
-      amount.value === undefined
-        ? undefined
-        : rawCurrency !== ''
-          ? rawCurrency
+      rawCurrency !== ''
+        ? rawCurrency
+        : amount.value === undefined
+          ? undefined
           : data.settings.defaultCurrency;
 
     const draft: Draft = {
@@ -278,7 +258,7 @@ export function parseRows(rows: RawRow[], data: AppData): ParseRowsResult {
       amount: amount.value,
       currency,
       leadDays: leadDays.value!,
-      notes: asTrimmedString(entry.cells['Notas']),
+      notes: formatNotes(entry.cells['Notas']),
     };
 
     const key = duplicateKey(draft.name, draft.category, draft.dueDate);

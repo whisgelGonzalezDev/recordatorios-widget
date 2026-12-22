@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
+import { parseAmount } from '../domain/amount';
 import type { Draft, Item, Repeat } from '../domain/types';
 
 interface ItemFormProps {
@@ -58,16 +59,12 @@ export function ItemForm({
     const trimmedAmount = amount.trim();
     let parsedAmount: number | undefined;
     if (trimmedAmount !== '') {
-      const normalized =
-        trimmedAmount.includes(',') && !trimmedAmount.includes('.')
-          ? trimmedAmount.replace(',', '.')
-          : trimmedAmount;
-      const numeric = Number(normalized);
-      if (!Number.isFinite(numeric) || numeric < 0) {
-        setValidationError('Ingresa un monto válido (0 o mayor).');
+      const amountResult = parseAmount(trimmedAmount);
+      if ('error' in amountResult) {
+        setValidationError(amountResult.error);
         return;
       }
-      parsedAmount = numeric;
+      parsedAmount = amountResult.amount;
     }
 
     const trimmedLeadDays = leadDays.trim();

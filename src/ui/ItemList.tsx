@@ -1,6 +1,9 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import type { MouseEvent } from 'react';
 import { daysBetween, status } from '../domain/dates';
 import type { Item, Repeat } from '../domain/types';
+
+const PAY_COOLDOWN_MS = 700;
 
 interface ItemListProps {
   items: Item[];
@@ -67,6 +70,15 @@ export function ItemList({
   onDelete,
 }: ItemListProps) {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const payLockedUntilRef = useRef(0);
+
+  function handlePayClick(event: MouseEvent<HTMLButtonElement>, id: string) {
+    if (event.detail > 1) return;
+    const now = Date.now();
+    if (now < payLockedUntilRef.current) return;
+    payLockedUntilRef.current = now + PAY_COOLDOWN_MS;
+    onPay(id);
+  }
 
   const activeItems = items
     .filter((item) => !item.completed)
@@ -136,7 +148,7 @@ export function ItemList({
               <button
                 type="button"
                 className="btn btn-sm btn-primary"
-                onClick={() => onPay(item.id)}
+                onClick={(event) => handlePayClick(event, item.id)}
               >
                 Pagado
               </button>

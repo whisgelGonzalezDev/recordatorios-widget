@@ -3,6 +3,9 @@ import { invoke } from '@tauri-apps/api/core';
 import type { AppData } from './domain/types';
 import { DataError, parseData } from './storage';
 
+const LOAD_RETRIES = 3;
+const LOAD_RETRY_DELAY_MS = 2_000;
+
 export interface UseAppDataResult {
   data: AppData | null;
   error: string | null;
@@ -25,6 +28,7 @@ export function useAppData(): UseAppDataResult {
   useEffect(() => {
     mountedRef.current = true;
     let cancelled = false;
+    let retryTimer: number | undefined;
 
     async function load() {
       let path: string | null = null;
@@ -34,27 +38,56 @@ export function useAppData(): UseAppDataResult {
         // The file path is shown for recovery; loading can proceed without it.
       }
 
-      try {
-        const raw = await invoke<string | null>('load_data');
-        const parsed = parseData(raw);
-        if (cancelled) return;
+      let parsed: AppData | null = null;
+      let loadError: unknown = null;
+
+      for (let attempt = 0; attempt <= LOAD_RETRIES; attempt++) {
+        try {
+          const raw = await invoke<string | null>('load_data');
+          parsed = parseData(raw);
+          loadError = null;
+          break;
+        } catch (err) {
+          loadError = err;
+          if (err instanceof DataError || attempt === LOAD_RETRIES) {
+            break;
+          }
+          if (cancelled) return;
+          await new Promise<void>((resolve) => {
+            retryTimer = window.setTimeout(() => {
+              retryTimer = undefined;
+              resolve();
+            }, LOAD_RETRY_DELAY_MS);
+          });
+          if (cancelled) return;
+        }
+      }
+
+      if (cancelled) return;
+
+      if (parsed !== null) {
         dataRef.current = parsed;
         blockedRef.current = false;
         setDataPath(path);
         setData(parsed);
         setError(null);
         setIsDataError(false);
-      } catch (err) {
-        if (cancelled) return;
-        blockedRef.current = true;
-        setDataPath(path);
-        setData(null);
-        setIsDataError(err instanceof DataError);
-        setError(
-          err instanceof Error
-            ? err.message
-            : 'No se pudo cargar el archivo de datos.',
-        );
+        return;
+      }
+
+      blockedRef.current = true;
+      setDataPath(path);
+      setData(null);
+      setIsDataError(loadError instanceof DataError);
+      setError(
+        loadError instanceof Error
+          ? loadError.message
+          : 'No se pudo cargar el archivo de datos.',
+      );
+      try {
+        await invoke('report_load_error');
+      } catch {
+        // Error state is already shown in the UI if revealing the window fails.
       }
     }
 
@@ -63,6 +96,9 @@ export function useAppData(): UseAppDataResult {
     return () => {
       cancelled = true;
       mountedRef.current = false;
+      if (retryTimer !== undefined) {
+        window.clearTimeout(retryTimer);
+      }
     };
   }, []);
 

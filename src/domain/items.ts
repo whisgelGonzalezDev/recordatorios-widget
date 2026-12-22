@@ -62,16 +62,21 @@ export function updateItem(data: AppData, id: string, draft: Draft): AppData {
   if (existing === undefined) return data;
 
   const resolved = resolveCategory(data.categories, draft.category);
+  const dueDateChanged = draft.dueDate !== existing.dueDate;
+  const repeatChanged = draft.repeat !== existing.repeat;
+  const leadDaysChanged = draft.leadDays !== existing.leadDays;
+
   const updated: Item = {
     ...draft,
     id: existing.id,
     category: resolved.category,
     anchorDay:
-      draft.dueDate === existing.dueDate
-        ? existing.anchorDay
-        : dayOfMonth(draft.dueDate),
-    completed: existing.completed,
-    pendingAnnounce: existing.pendingAnnounce,
+      dueDateChanged || repeatChanged
+        ? dayOfMonth(draft.dueDate)
+        : existing.anchorDay,
+    completed: dueDateChanged ? false : existing.completed,
+    pendingAnnounce:
+      dueDateChanged || leadDaysChanged ? true : existing.pendingAnnounce,
   };
 
   return {

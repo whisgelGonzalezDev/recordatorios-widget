@@ -122,9 +122,16 @@ async function readXlsx(bytes: ArrayBuffer): Promise<RawRow[]> {
 
   headerRow.eachCell({ includeEmpty: false }, (cell, colNumber) => {
     const raw = extractExcelCellValue(cell.value);
-    if (typeof raw !== 'string') return;
-    const canonical = HEADER_LOOKUP.get(normalizeHeader(raw));
-    if (canonical !== undefined && !matchedHeaders.has(canonical)) {
+    if (raw === null) return;
+    const trimmed = (raw instanceof Date ? String(raw) : String(raw))
+      .replace(/^\uFEFF/, '')
+      .trim();
+    if (trimmed === '') return;
+    const canonical = HEADER_LOOKUP.get(normalizeHeader(trimmed));
+    if (canonical === undefined) {
+      throw new ImportError(`Columna desconocida: "${trimmed}".`);
+    }
+    if (!matchedHeaders.has(canonical)) {
       columnMap.set(colNumber, canonical);
       matchedHeaders.add(canonical);
     }
@@ -191,8 +198,13 @@ function readCsv(bytes: ArrayBuffer): RawRow[] {
   for (let colIndex = 0; colIndex < headerRow.length; colIndex++) {
     const raw = headerRow[colIndex];
     if (typeof raw !== 'string') continue;
-    const canonical = HEADER_LOOKUP.get(normalizeHeader(raw));
-    if (canonical !== undefined && !matchedHeaders.has(canonical)) {
+    const trimmed = raw.replace(/^\uFEFF/, '').trim();
+    if (trimmed === '') continue;
+    const canonical = HEADER_LOOKUP.get(normalizeHeader(trimmed));
+    if (canonical === undefined) {
+      throw new ImportError(`Columna desconocida: "${trimmed}".`);
+    }
+    if (!matchedHeaders.has(canonical)) {
       columnMap.set(colIndex, canonical);
       matchedHeaders.add(canonical);
     }
