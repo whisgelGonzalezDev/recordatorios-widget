@@ -44,9 +44,14 @@ pub fn save(dir: &Path, json: &str) -> io::Result<()> {
     Ok(())
 }
 
+#[allow(unused_variables)]
+pub fn backup(dir: &Path, name: &str) -> io::Result<()> {
+    todo!()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{load, save};
+    use super::{backup, load, save};
     use std::fs;
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -124,5 +129,20 @@ mod tests {
         assert_eq!(loaded.as_deref(), Some(second));
         assert_eq!(backup, first);
         assert!(!dir.path().join("data.json.tmp").exists());
+    }
+
+    #[test]
+    fn backup_copies_once_and_tolerates_missing_data() {
+        let dir = TempDir::new();
+        backup(dir.path(), "data.v1.json").expect("backup without data");
+        assert!(!dir.path().join("data.v1.json").exists());
+
+        save(dir.path(), "old").expect("save");
+        backup(dir.path(), "data.v1.json").expect("first backup");
+        save(dir.path(), "new").expect("save again");
+        backup(dir.path(), "data.v1.json").expect("second backup");
+
+        let kept = fs::read_to_string(dir.path().join("data.v1.json")).expect("read backup");
+        assert_eq!(kept, "old");
     }
 }
