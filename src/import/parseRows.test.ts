@@ -324,4 +324,61 @@ describe('parseRows', () => {
     expect(result.duplicates[1].row).toBe(5);
     expect(result.duplicates[1].draft.dueDate).toBe('2027-01-20');
   });
+
+  it('rejects ambiguous amounts and euro or pound symbols as row errors', () => {
+    const result = parseRows(
+      [
+        makeRow(2, { Nombre: 'A', Monto: '1.500' }),
+        makeRow(3, { Nombre: 'B', Monto: '1,500' }),
+        makeRow(4, { Nombre: 'C', Monto: '$ 1.500' }),
+        makeRow(5, { Nombre: 'D', Monto: '€ 10' }),
+        makeRow(6, { Nombre: 'E', Monto: '£ 25.50' }),
+      ],
+      emptyData(),
+    );
+
+    expect(result.valid).toEqual([]);
+    expect(result.errors.map((err) => err.row)).toEqual([2, 3, 4, 5, 6]);
+    for (const err of result.errors) {
+      expect(err.reason.trim().length).toBeGreaterThan(0);
+    }
+  });
+
+  it('formats a Date in Notas as DD/MM/AAAA text using the UTC calendar day', () => {
+    const result = parseRows(
+      [
+        makeRow(2, {
+          Nombre: 'Inicio',
+          Notas: new Date(Date.UTC(2027, 0, 5, 0, 0, 0)),
+        }),
+        makeRow(3, {
+          Nombre: 'Cierre',
+          Notas: new Date(Date.UTC(2027, 11, 31, 23, 30, 0)),
+        }),
+      ],
+      emptyData(),
+    );
+
+    expect(result.errors).toEqual([]);
+    expect(result.valid.map((item) => item.notes)).toEqual([
+      '05/01/2027',
+      '31/12/2027',
+    ]);
+  });
+
+  it('keeps Moneda as currency even when Monto is empty', () => {
+    const result = parseRows(
+      [
+        makeRow(2, { Nombre: 'Sin monto con moneda', Monto: null, Moneda: '  mxn  ' }),
+        makeRow(3, { Nombre: 'Sin monto vacio', Monto: '', Moneda: 'EUR' }),
+      ],
+      emptyData(),
+    );
+
+    expect(result.errors).toEqual([]);
+    expect(result.valid[0].amount).toBeUndefined();
+    expect(result.valid[0].currency).toBe('MXN');
+    expect(result.valid[1].amount).toBeUndefined();
+    expect(result.valid[1].currency).toBe('EUR');
+  });
 });

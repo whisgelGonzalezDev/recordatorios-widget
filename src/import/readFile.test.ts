@@ -215,4 +215,43 @@ describe('readFile', () => {
     await expect(readFile('incompleto.xlsx', bytes)).rejects.toThrow(ImportError);
     await expect(readFile('incompleto.xlsx', bytes)).rejects.toThrow(pattern);
   });
+
+  it('throws ImportError naming any non-empty header outside canonical columns', async () => {
+    const xlsxBytes = await buildXlsx([
+      ['Nombre', 'Categoría', 'Próxima fecha', 'Se repite', 'Concepto'],
+      ['Internet', 'Pago', '05/01/2027', 'Mensual', 'Extra'],
+    ]);
+    const csvBytes = utf8Bytes(
+      [
+        'Nombre,Categoría,Próxima fecha,Se repite,Etiqueta',
+        'Internet,Pago,05/01/2027,Mensual,Hogar',
+      ].join('\n'),
+    );
+
+    await expect(readFile('extra.xlsx', xlsxBytes)).rejects.toThrow(ImportError);
+    await expect(readFile('extra.xlsx', xlsxBytes)).rejects.toThrow(/Concepto/);
+    await expect(readFile('extra.csv', csvBytes)).rejects.toThrow(ImportError);
+    await expect(readFile('extra.csv', csvBytes)).rejects.toThrow(/Etiqueta/);
+  });
+
+  it('ignores empty or whitespace-only headers alongside canonical columns', async () => {
+    const xlsxBytes = await buildXlsx([
+      ['Nombre', 'Categoría', 'Próxima fecha', 'Se repite', '   '],
+      ['Internet', 'Pago', '05/01/2027', 'Mensual', ''],
+    ]);
+    const csvBytes = utf8Bytes(
+      [
+        'Nombre,Categoría,Próxima fecha,Se repite,',
+        'Internet,Pago,05/01/2027,Mensual,',
+      ].join('\n'),
+    );
+
+    const xlsxRows = await readFile('blanco.xlsx', xlsxBytes);
+    const csvRows = await readFile('blanco.csv', csvBytes);
+
+    expect(xlsxRows).toHaveLength(1);
+    expect(xlsxRows[0].cells['Nombre']).toBe('Internet');
+    expect(csvRows).toHaveLength(1);
+    expect(csvRows[0].cells['Nombre']).toBe('Internet');
+  });
 });

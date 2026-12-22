@@ -112,6 +112,85 @@ describe('updateItem', () => {
     expect(afterTarget.lastPaid).toBeNull();
     expect(paid.items[0].name).toBe('A');
   });
+
+  it('recalculates anchorDay when repeat changes even if dueDate is unchanged', () => {
+    const added = addItems(emptyData(), [makeDraft({ dueDate: '2027-01-31', repeat: 'monthly' })]);
+    const paid = payItem(added, added.items[0].id);
+    expect(paid.items[0].dueDate).toBe('2027-02-28');
+    expect(paid.items[0].anchorDay).toBe(31);
+
+    const changedToYearly = updateItem(
+      paid,
+      paid.items[0].id,
+      makeDraft({ dueDate: '2027-02-28', repeat: 'yearly' }),
+    );
+    expect(changedToYearly.items[0].anchorDay).toBe(28);
+
+    const changedToNone = updateItem(
+      paid,
+      paid.items[0].id,
+      makeDraft({ dueDate: '2027-02-28', repeat: 'none' }),
+    );
+    expect(changedToNone.items[0].anchorDay).toBe(28);
+  });
+
+  it('sets pendingAnnounce true when dueDate or leadDays changes and preserves it otherwise', () => {
+    const added = addItems(emptyData(), [makeDraft({ dueDate: '2027-01-15', leadDays: 3 })]);
+    const id = added.items[0].id;
+    const silenced = {
+      ...added,
+      items: added.items.map((item) => ({ ...item, pendingAnnounce: false })),
+    };
+
+    const editedOther = updateItem(
+      silenced,
+      id,
+      makeDraft({ name: 'Luz hogar', dueDate: '2027-01-15', leadDays: 3, repeat: 'yearly', notes: 'Auto' }),
+    );
+    expect(editedOther.items[0].pendingAnnounce).toBe(false);
+
+    const editedWhilePending = updateItem(
+      added,
+      id,
+      makeDraft({ name: 'Luz hogar', dueDate: '2027-01-15', leadDays: 3 }),
+    );
+    expect(editedWhilePending.items[0].pendingAnnounce).toBe(true);
+
+    const changedDueDate = updateItem(
+      silenced,
+      id,
+      makeDraft({ dueDate: '2027-01-20', leadDays: 3 }),
+    );
+    expect(changedDueDate.items[0].pendingAnnounce).toBe(true);
+
+    const changedLeadDays = updateItem(
+      silenced,
+      id,
+      makeDraft({ dueDate: '2027-01-15', leadDays: 5 }),
+    );
+    expect(changedLeadDays.items[0].pendingAnnounce).toBe(true);
+  });
+
+  it('sets completed false when dueDate changes on a completed item and preserves it otherwise', () => {
+    const added = addItems(emptyData(), [makeDraft({ dueDate: '2026-12-01', repeat: 'none' })]);
+    const paid = payItem(added, added.items[0].id);
+    const id = paid.items[0].id;
+    expect(paid.items[0].completed).toBe(true);
+
+    const sameDueDate = updateItem(
+      paid,
+      id,
+      makeDraft({ name: 'Luz pagada', dueDate: '2026-12-01', repeat: 'none' }),
+    );
+    expect(sameDueDate.items[0].completed).toBe(true);
+
+    const changedDueDate = updateItem(
+      paid,
+      id,
+      makeDraft({ name: 'Luz pagada', dueDate: '2027-01-01', repeat: 'none' }),
+    );
+    expect(changedDueDate.items[0].completed).toBe(false);
+  });
 });
 
 describe('deleteItem', () => {
