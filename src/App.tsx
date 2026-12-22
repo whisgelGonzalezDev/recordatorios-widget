@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, FileSpreadsheet, Plus, Settings as SettingsIcon, Shapes } from 'lucide-react';
-import { isPermissionGranted, requestPermission, sendNotification } from '@tauri-apps/plugin-notification';
+import { sendNotification } from '@tauri-apps/plugin-notification';
 import type { FormEvent } from 'react';
 import {
   disable as disableAutostart,
@@ -24,6 +24,8 @@ import { Home } from './ui/Home';
 import { CategoryManager } from './ui/CategoryManager';
 import { Checklist } from './ui/Checklist';
 import { Slides } from './ui/Slides';
+import { NotificationsOff, TestResult, type TestState } from './ui/NotificationGuide';
+import { useNotificationsBlocked } from './useNotificationsBlocked';
 import { completeStep, dismissChecklist, markSeen, pendingSlides, restartTour, visibleSteps } from './domain/onboarding';
 import type { StepId } from './domain/releases';
 import './App.css';
@@ -44,6 +46,8 @@ function App() {
   }, [notice]);
 
   useScheduler(data, apply);
+  const { blocked, refresh, openSettings: openNotificationSettings } = useNotificationsBlocked();
+  const [testState, setTestState] = useState<TestState>(null);
 
   const autostartEnabled = data?.settings.autostart;
 
@@ -166,18 +170,24 @@ function App() {
   }
 
   async function sendTestNotification() {
+    setNotice(null);
+    // Sending while Windows has toasts off would claim success for something nobody sees.
+    if (await refresh()) {
+      setTestState('help');
+      return;
+    }
     try {
-      const granted = (await isPermissionGranted()) || (await requestPermission()) === 'granted';
-      if (!granted) {
-        setNotice('Windows no permite notificaciones para esta app.');
-        return;
-      }
       sendNotification({ title: 'Recordatorios', body: 'Así se verá un aviso de vencimiento.' });
-      setNotice('Aviso de prueba enviado. Si no lo ves, revisa las notificaciones de Windows.');
-      finishStep('test');
+      setTestState('asking');
     } catch {
       setNotice('No se pudo enviar el aviso de prueba.');
     }
+  }
+
+  function confirmTest() {
+    setTestState(null);
+    setNotice('Listo, los avisos funcionan.');
+    finishStep('test');
   }
 
   function openStep(id: StepId) {
@@ -241,6 +251,20 @@ function App() {
 
       {error !== null && <div className="banner banner-error" role="alert">{error}</div>}
       {notice !== null && <div className="banner banner-undo" role="status">{notice}</div>}
+
+      {isHome && blocked && testState === null && (
+        <NotificationsOff onOpenSettings={openNotificationSettings} />
+      )}
+      {editing === undefined && (view === 'home' || view === 'settings') && (
+        <TestResult
+          state={testState}
+          onYes={confirmTest}
+          onNo={() => setTestState('help')}
+          onRetry={() => void sendTestNotification()}
+          onClose={() => setTestState(null)}
+          onOpenSettings={openNotificationSettings}
+        />
+      )}
 
       {isHome && data.lastPaid !== null && (
         <div className="banner banner-undo">

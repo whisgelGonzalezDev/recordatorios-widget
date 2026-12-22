@@ -734,3 +734,12 @@ summary:focus-visible {
 .progress { height: 6px; border-radius: 3px; background: var(--surface-muted); overflow: hidden; }
 .progress div { height: 100%; background: var(--accent); }
 .empty-hero { display: flex; flex-direction: column; gap: 10px; padding: 60px 14px; text-align: center; }
+
+.guide { display: flex; flex-direction: column; gap: 8px; flex-shrink: 0; padding: 12px; border-radius: 12px;
+  background: var(--undo-bg); border: 1px solid var(--undo-border); font-size: 13px; }
+.guide--alert { background: var(--danger-bg); border-color: var(--danger-border); }
+.guide-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.guide-title { display: flex; align-items: center; gap: 6px; }
+.guide p, .guide ol { margin: 0; }
+.guide ol { padding-left: 18px; }
+.guide-actions { display: flex; flex-wrap: wrap; gap: 8px; }

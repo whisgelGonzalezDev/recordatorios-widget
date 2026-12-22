@@ -18,13 +18,18 @@ describe('onboarding', () => {
 
   it('shows only what is new to an upgrading user', () => {
     const o = upgraded().onboarding;
-    expect(pendingSlides(o)).toHaveLength(1);
+    expect(pendingSlides(o)).toHaveLength(2);
     expect(visibleSteps(o).map((s) => s.id)).toEqual(['test', 'category']);
+  });
+
+  it('shows a 0.2.0 user only the notification help', () => {
+    const o = { ...upgraded().onboarding, seenRelease: '0.2.0' };
+    expect(pendingSlides(o).map((s) => s.title)).toEqual(['Ayuda con los avisos']);
   });
 
   it('remembers the release once seen', () => {
     const next = markSeen(upgraded());
-    expect(next.onboarding.seenRelease).toBe('0.2.0');
+    expect(next.onboarding.seenRelease).toBe('0.2.1');
     expect(pendingSlides(next.onboarding)).toEqual([]);
     expect(markSeen(next)).toBe(next);
   });

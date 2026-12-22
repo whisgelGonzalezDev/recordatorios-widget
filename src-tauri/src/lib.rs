@@ -1,3 +1,4 @@
+mod notifications;
 mod storage;
 mod tray;
 
@@ -43,6 +44,16 @@ fn report_load_error(app: tauri::AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn notifications_blocked(app: tauri::AppHandle) -> bool {
+    notifications::blocked(&app.config().identifier)
+}
+
+#[tauri::command]
+fn open_notification_settings() -> Result<(), String> {
+    notifications::open_settings().map_err(|err| err.to_string())
+}
+
+#[tauri::command]
 fn write_file(path: String, bytes: Vec<u8>) -> Result<(), String> {
     std::fs::write(&path, bytes).map_err(|err| err.to_string())
 }
@@ -84,7 +95,9 @@ pub fn run() {
             data_path,
             set_tray_alert,
             write_file,
-            report_load_error
+            report_load_error,
+            notifications_blocked,
+            open_notification_settings
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

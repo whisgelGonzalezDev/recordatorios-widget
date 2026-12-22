@@ -61,6 +61,17 @@ export const RELEASES: Release[] = [
       { id: 'category', title: 'Personaliza una categoría', hint: 'Cambia su color o crea otra' },
     ],
   },
+  {
+    version: '0.2.1',
+    slides: [
+      {
+        icon: 'bell',
+        title: 'Ayuda con los avisos',
+        body: 'Si Windows tiene los avisos apagados te lo digo y te llevo al lugar donde se activan.',
+      },
+    ],
+    steps: [],
+  },
 ];
 
 export const APP_RELEASE = RELEASES[RELEASES.length - 1].version;
