@@ -26,7 +26,15 @@ describe('emptyData', () => {
         { name: 'Otro', color: 'green', icon: 'tag' },
       ],
       onboarding: { seenRelease: null, baseRelease: null, doneSteps: [], checklistDismissed: false },
-      settings: { defaultCurrency: 'USD', autostart: true },
+      settings: {
+        defaultCurrency: 'USD',
+        autostart: true,
+        dailyTime: '09:00',
+        defaultLeadDays: 3,
+        theme: 'system',
+        backupDir: null,
+        lastBackupDate: null,
+      },
       lastPaid: null,
       lastDailyDate: null,
     });

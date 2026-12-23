@@ -28,7 +28,7 @@ describe('parseRows', () => {
   it('parses a complete valid row and applies defaults for optional fields', () => {
     const data = {
       ...emptyData(),
-      settings: { defaultCurrency: 'EUR', autostart: true },
+      settings: { ...emptyData().settings, defaultCurrency: 'EUR' },
     };
 
     const result = parseRows(
@@ -380,5 +380,17 @@ describe('parseRows', () => {
     expect(result.valid[0].currency).toBe('MXN');
     expect(result.valid[1].amount).toBeUndefined();
     expect(result.valid[1].currency).toBe('EUR');
+  });
+});
+
+describe('default lead days', () => {
+  it('uses the configured value when the row has none', () => {
+    const data = emptyData();
+    data.settings.defaultLeadDays = 10;
+    const result = parseRows(
+      [{ row: 2, cells: { Nombre: 'Luz', Categoría: 'Pago', 'Próxima fecha': '10/01/2027', 'Se repite': 'No' } }],
+      data,
+    );
+    expect(result.valid[0].leadDays).toBe(10);
   });
 });
