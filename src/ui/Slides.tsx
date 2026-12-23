@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { BellRing, FileSpreadsheet, PanelBottom, Sparkles } from 'lucide-react';
+import { BellRing, FileSpreadsheet, PanelBottom, ShieldCheck, Sparkles } from 'lucide-react';
 import type { Slide } from '../domain/releases';
 
-const SLIDE_ICONS = { bell: BellRing, tray: PanelBottom, import: FileSpreadsheet, sparkles: Sparkles };
+const SLIDE_ICONS = { bell: BellRing, tray: PanelBottom, import: FileSpreadsheet, sparkles: Sparkles, shield: ShieldCheck };
 
 export function Slides({ slides, onDone }: { slides: Slide[]; onDone: () => void }) {
   const [index, setIndex] = useState(0);

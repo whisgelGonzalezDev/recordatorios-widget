@@ -15,6 +15,9 @@ Cada categoria tiene color e icono y se administra desde el boton de figuras. La
 
 Al actualizar desde 0.1.0 se guarda una copia de los datos en `data.v1.json`.
 
+## Ajustes y copias
+En Ajustes se cambia la hora del aviso, la anticipacion, el tema y la moneda. La copia automatica guarda en la carpeta elegida un archivo por dia con cambios y conserva 10. Restaurar deja antes lo actual en `data.antes-de-restaurar.json`.
+
 ## Desarrollo
 Requiere Node, yarn, Rust y las Build Tools de Visual Studio con C++.
 

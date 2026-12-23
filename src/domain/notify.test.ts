@@ -215,3 +215,19 @@ describe('hasUrgent', () => {
     ).toBe(false);
   });
 });
+
+describe('configured daily time', () => {
+  const at = (hour: number, minute: number) => new Date(2026, 11, 22, hour, minute, 0);
+  const data = () => {
+    const base = makeData([makeItem()]);
+    return { ...base, settings: { ...base.settings, dailyTime: '14:30' } };
+  };
+
+  it('waits until that minute and does not repeat', () => {
+    const before = data();
+    expect(planNotification(before, at(14, 29)).message).toBeNull();
+    const sent = planNotification(before, at(14, 30));
+    expect(sent.message).not.toBeNull();
+    expect(planNotification(sent.data, at(15, 0)).message).toBeNull();
+  });
+});

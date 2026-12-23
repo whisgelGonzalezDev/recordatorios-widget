@@ -1,7 +1,7 @@
-export type StepId = 'create' | 'test' | 'import' | 'category' | 'autostart';
+export type StepId = 'create' | 'test' | 'import' | 'category' | 'autostart' | 'backup';
 
 export interface Slide {
-  icon: 'bell' | 'tray' | 'import' | 'sparkles';
+  icon: 'bell' | 'tray' | 'import' | 'sparkles' | 'shield';
   title: string;
   body: string;
 }
@@ -71,6 +71,19 @@ export const RELEASES: Release[] = [
       },
     ],
     steps: [],
+  },
+  {
+    version: '0.3.0',
+    slides: [
+      {
+        icon: 'shield',
+        title: 'Ajustes y copias de seguridad',
+        body: 'Elige la hora del aviso y el tema, y protege tus datos con una copia automática.',
+      },
+    ],
+    steps: [
+      { id: 'backup', title: 'Protege tus datos', hint: 'Elige una carpeta para la copia automática' },
+    ],
   },
 ];
 

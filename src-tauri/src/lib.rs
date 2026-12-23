@@ -1,3 +1,4 @@
+mod backups;
 mod notifications;
 mod storage;
 mod tray;
@@ -54,8 +55,50 @@ fn open_notification_settings() -> Result<(), String> {
 }
 
 #[tauri::command]
+fn write_backup(
+    dir: String,
+    name: String,
+    json: String,
+    keep: usize,
+    keep_existing: bool,
+) -> Result<(), String> {
+    backups::write_backup(std::path::Path::new(&dir), &name, &json, keep, keep_existing)
+        .map_err(|err| err.to_string())
+}
+
+#[tauri::command]
+fn latest_backup(dir: String) -> Result<Option<String>, String> {
+    backups::latest_backup(std::path::Path::new(&dir))
+        .map(|path| path.map(|p| p.to_string_lossy().into_owned()))
+        .map_err(|err| err.to_string())
+}
+
+#[derive(serde::Serialize)]
+struct BackupFile {
+    json: String,
+    modified: u64,
+}
+
+#[tauri::command]
+fn read_backup(path: String) -> Result<BackupFile, String> {
+    let json = std::fs::read_to_string(&path).map_err(|err| err.to_string())?;
+    let modified = std::fs::metadata(&path)
+        .and_then(|meta| meta.modified())
+        .ok()
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |elapsed| elapsed.as_millis() as u64);
+    Ok(BackupFile { json, modified })
+}
+
+#[tauri::command]
+fn save_before_restore(app: tauri::AppHandle, json: String) -> Result<(), String> {
+    let dir = resolve_data_dir(&app)?;
+    backups::rotate_snapshot(&dir, &json).map_err(|err| err.to_string())
+}
+
+#[tauri::command]
 fn write_file(path: String, bytes: Vec<u8>) -> Result<(), String> {
-    std::fs::write(&path, bytes).map_err(|err| err.to_string())
+    backups::write_atomic(std::path::Path::new(&path), &bytes).map_err(|err| err.to_string())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -97,6 +140,10 @@ pub fn run() {
             write_file,
             report_load_error,
             notifications_blocked,
+            write_backup,
+            latest_backup,
+            read_backup,
+            save_before_restore,
             open_notification_settings
         ])
         .run(tauri::generate_context!())

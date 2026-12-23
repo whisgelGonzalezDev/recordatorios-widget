@@ -46,7 +46,7 @@ describe('version 1 migration', () => {
     expect(data.version).toBe(2);
     expect(data.items.map((i) => [i.id, i.category])).toEqual([['a', 'Impuestos'], ['b', 'Impuestos']]);
     expect(data.categories.map((c) => c.name)).toEqual(['Pago', 'Suscripción', 'Otro', 'Impuestos']);
-    expect(data.settings).toEqual({ defaultCurrency: 'EUR', autostart: false });
+    expect(data.settings).toEqual({ ...emptyData().settings, defaultCurrency: 'EUR', autostart: false });
     expect(data.lastDailyDate).toBe('2026-12-20');
     expect(data.onboarding).toEqual({ seenRelease: '0.1.0', baseRelease: '0.1.0', doneSteps: [], checklistDismissed: false });
   });
@@ -60,5 +60,23 @@ describe('version 1 migration', () => {
   it('rejects version 2 without onboarding', () => {
     const { onboarding: _omit, ...rest } = emptyData();
     expect(() => parseData(JSON.stringify(rest))).toThrow(DataError);
+  });
+});
+
+describe('settings defaults', () => {
+  const withSettings = (settings: object) =>
+    parseData(JSON.stringify({ ...emptyData(), settings })).settings;
+
+  it('fills the settings added in 0.3.0 without touching the rest', () => {
+    expect(withSettings({ defaultCurrency: 'VES', autostart: false })).toEqual({
+      ...emptyData().settings,
+      defaultCurrency: 'VES',
+      autostart: false,
+    });
+  });
+
+  it('replaces invalid values with the defaults', () => {
+    const settings = withSettings({ dailyTime: '25:99', defaultLeadDays: -2, theme: 'rosa', backupDir: 5 });
+    expect(settings).toEqual(emptyData().settings);
   });
 });
