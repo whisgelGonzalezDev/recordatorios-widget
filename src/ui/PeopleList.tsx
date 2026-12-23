@@ -106,7 +106,7 @@ export function PeopleList({ data, onChange }: Props) {
             <li>Abre <b>el mismo proyecto</b>, borra todo, pega y pulsa <b>Guardar</b>.</li>
             <li>Elige <b>activar</b> y pulsa <b>Ejecutar</b>.</li>
           </ol>
-          <p>El correo de prueba dirá: <b>Puede avisar a {data.people.length} personas</b>.</p>
+          <p>El correo de prueba dirá: <b>Puede avisar a {data.people.length} {data.people.length === 1 ? 'persona' : 'personas'}</b>.</p>
           <div className="guide-actions">
             <button type="button" className="btn btn-primary" onClick={() => onChange((d) => completeStep(d, 'people'))}>
               Ya me llegó así

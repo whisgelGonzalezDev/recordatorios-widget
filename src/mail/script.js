@@ -24,7 +24,8 @@ function activar() {
   if (!copy.data.settings.emailAlerts) {
     body += '\n\nAtención: en la app, "Avisarme por correo" aún no está encendido o no se ha sincronizado.';
   }
-  body += '\n\nPuede avisar a ' + personas(copy.data).length + ' personas.';
+  var count = personas(copy.data).length;
+  body += '\n\nPuede avisar a ' + count + (count === 1 ? ' persona.' : ' personas.');
   enviar('Recordatorios: correo de prueba', body);
 }
 
