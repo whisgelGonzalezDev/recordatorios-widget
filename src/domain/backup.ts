@@ -19,12 +19,21 @@ export function backupContent(data: AppData): string {
 
 export function readBackup(raw: string): AppData {
   const data = parseData(raw);
-  const usable = data.items.every(
-    (item) =>
-      typeof item?.name === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(String(item.dueDate)),
-  );
+  const text = (value: unknown) => typeof value === 'string';
+  const usable =
+    data.items.every(
+      (item) =>
+        text(item?.id) &&
+        text(item.name) &&
+        text(item.category) &&
+        /^\d{4}-\d{2}-\d{2}$/.test(String(item.dueDate)) &&
+        ['none', 'weekly', 'monthly', 'yearly'].includes(item.repeat) &&
+        Number.isInteger(item.leadDays),
+    ) &&
+    data.categories.every((category) => text(category.name)) &&
+    text(data.settings.defaultCurrency);
   if (!usable) {
-    throw new DataError('El archivo tiene recordatorios incompletos.');
+    throw new DataError('El archivo está incompleto o dañado.');
   }
   return data;
 }

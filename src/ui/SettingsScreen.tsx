@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { BACKUPS_KEPT, backupFileName, readBackup, restoreData } from '../domain/backup';
+import { BACKUPS_KEPT, backupContent, backupFileName, readBackup, restoreData } from '../domain/backup';
 import { todayISO } from '../domain/dates';
+import { WRITTEN_KEY } from '../useAutoBackup';
 import { completeStep } from '../domain/onboarding';
 import type { AppData, Settings, Theme } from '../domain/types';
 import { formatDisplayDate } from './format';
@@ -23,6 +24,8 @@ const THEMES: { value: Theme; label: string }[] = [
 interface Pending {
   data: AppData;
   fileName: string;
+  date: string;
+  fromFolder: boolean;
 }
 
 const count = (n: number) => `${n} ${n === 1 ? 'recordatorio' : 'recordatorios'}`;
@@ -32,6 +35,7 @@ export function SettingsScreen({
 }: Props) {
   const { settings } = data;
   const [currency, setCurrency] = useState(settings.defaultCurrency);
+  const [time, setTime] = useState(settings.dailyTime);
   const [lead, setLead] = useState(String(settings.defaultLeadDays));
   const [pending, setPending] = useState<Pending | null>(null);
   const [message, setMessage] = useState<{ text: string; isError: boolean } | null>(null);
@@ -56,12 +60,34 @@ export function SettingsScreen({
     } else set({ defaultLeadDays: next });
   }
 
+  async function loadCopy(path: string, fromFolder: boolean): Promise<Pending> {
+    const file = await invoke<{ json: string; modified: number }>('read_backup', { path });
+    return {
+      data: readBackup(file.json),
+      fileName: path.split(/[\\/]/).pop() ?? path,
+      date: formatDisplayDate(todayISO(new Date(file.modified))),
+      fromFolder,
+    };
+  }
+
   async function chooseFolder() {
     setMessage(null);
     try {
       const { open } = await import('@tauri-apps/plugin-dialog');
       const dir = await open({ directory: true, title: 'Carpeta para las copias' });
       if (typeof dir !== 'string') return;
+      try {
+        // Someone reinstalling picks the old folder first: offer what is in it.
+        const latest = await invoke<string | null>('latest_backup', { dir });
+        if (latest !== null) {
+          const found = await loadCopy(latest, true);
+          if (backupContent(found.data) !== backupContent(data)) setPending(found);
+        }
+      } catch {
+        report('La carpeta tiene una copia que no se pudo leer.', true);
+      }
+      // Forces a copy now, even if this folder was used before.
+      localStorage.removeItem(WRITTEN_KEY);
       onChange((d) =>
         completeStep({ ...d, settings: { ...d.settings, backupDir: dir } }, 'backup'),
       );
@@ -75,7 +101,8 @@ export function SettingsScreen({
     try {
       const { save } = await import('@tauri-apps/plugin-dialog');
       const path = await save({
-        defaultPath: backupFileName(todayISO(new Date())),
+        // A different name keeps manual copies out of the automatic rotation.
+        defaultPath: `mi-copia-${backupFileName(todayISO(new Date()))}`,
         filters: [{ name: 'Copia de recordatorios', extensions: ['json'] }],
       });
       if (path === null) return;
@@ -95,8 +122,7 @@ export function SettingsScreen({
         filters: [{ name: 'Copia de recordatorios', extensions: ['json'] }],
       });
       if (typeof path !== 'string') return;
-      const raw = await invoke<string>('read_backup', { path });
-      setPending({ data: readBackup(raw), fileName: path.split(/[\\/]/).pop() ?? path });
+      setPending(await loadCopy(path, false));
     } catch (err) {
       report(err instanceof Error ? err.message : `No se pudo leer el archivo: ${String(err)}`, true);
     }
@@ -115,6 +141,7 @@ export function SettingsScreen({
     onChange((d) => restoreData(d, incoming));
     setCurrency(incoming.settings.defaultCurrency);
     setLead(String(incoming.settings.defaultLeadDays));
+    setTime(incoming.settings.dailyTime);
     setPending(null);
     report('Copia restaurada.');
   }
@@ -127,8 +154,10 @@ export function SettingsScreen({
           <span>Hora del aviso diario</span>
           <input
             type="time"
-            value={settings.dailyTime}
-            onChange={(e) => e.currentTarget.value !== '' && set({ dailyTime: e.currentTarget.value })}
+            value={time}
+            // Saving while typing would let a half-written hour fire today's notification.
+            onChange={(e) => setTime(e.currentTarget.value)}
+            onBlur={() => (time === '' ? setTime(settings.dailyTime) : set({ dailyTime: time }))}
           />
         </label>
         <label className="settings-line">
@@ -188,7 +217,8 @@ export function SettingsScreen({
         {pending !== null && (
           <div className="confirm-bar confirm-bar--stacked" role="alert">
             <span>
-              ¿Restaurar <b>{pending.fileName}</b>? Trae {count(pending.data.items.length)}; ahora
+              {pending.fromFolder && 'Esta carpeta ya tiene una copia. '}
+              ¿Restaurar <b>{pending.fileName}</b>, del {pending.date}? Trae {count(pending.data.items.length)}; ahora
               tienes {count(data.items.length)}. Lo actual se reemplaza.
             </span>
             <div className="confirm-actions">

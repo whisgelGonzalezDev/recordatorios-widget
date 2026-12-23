@@ -76,7 +76,7 @@ export function ItemForm({
     }
 
     const trimmedLeadDays = leadDays.trim();
-    let parsedLeadDays = 3;
+    let parsedLeadDays = defaultLeadDays;
     if (trimmedLeadDays !== '') {
       const numeric = Number(trimmedLeadDays);
       if (!Number.isInteger(numeric) || numeric < 0) {
@@ -223,7 +223,7 @@ export function ItemForm({
           step="1"
           value={leadDays}
           onChange={(e) => setLeadDays(e.currentTarget.value)}
-          placeholder="3"
+          placeholder={String(defaultLeadDays)}
         />
       </div>
 

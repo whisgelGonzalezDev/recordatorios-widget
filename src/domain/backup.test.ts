@@ -51,12 +51,27 @@ describe('backup', () => {
   it('accepts a 0.1.0 copy and rejects unusable files', () => {
     const v1 = JSON.stringify({
       version: 1,
-      items: [{ id: 'a', name: 'Luz', category: 'Pago', dueDate: '2027-01-10' }],
+      items: [{ id: 'a', name: 'Luz', category: 'Pago', dueDate: '2027-01-10', repeat: 'none', leadDays: 3 }],
       categories: ['Pago'],
       settings: { defaultCurrency: 'USD', autostart: true },
     });
     expect(readBackup(v1).version).toBe(2);
     expect(() => readBackup('{"a":1}')).toThrow(DataError);
     expect(() => readBackup(JSON.stringify({ ...emptyData(), items: [{}] }))).toThrow(DataError);
+  });
+});
+
+describe('damaged copies', () => {
+  const broken = (change: object) => {
+    const data = withItem('Luz');
+    return JSON.stringify({ ...data, items: [{ ...data.items[0], ...change }] });
+  };
+
+  it('rejects anything that would break the screens later', () => {
+    for (const change of [{ category: undefined }, { id: 1 }, { repeat: 'daily' }, { leadDays: 'x' }]) {
+      expect(() => readBackup(broken(change))).toThrow(DataError);
+    }
+    const noName = { ...emptyData(), categories: [{ color: 'red', icon: 'tag' }] };
+    expect(() => readBackup(JSON.stringify(noName))).toThrow(DataError);
   });
 });

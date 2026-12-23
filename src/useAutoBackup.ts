@@ -6,7 +6,7 @@ import type { AppData } from './domain/types';
 
 const WRITE_DELAY_MS = 1_500;
 const RETRY_MS = 60 * 60 * 1000;
-const WRITTEN_KEY = 'lastBackupContent';
+export const WRITTEN_KEY = 'lastBackupContent';
 
 export function useAutoBackup(
   data: AppData | null,
@@ -28,19 +28,26 @@ export function useAutoBackup(
     }
     // Survives restarts so that opening the app without changes does not add a copy.
     const stamp = `${dir}\n${content}`;
-    if (localStorage.getItem(WRITTEN_KEY) === stamp) return;
 
     const timer = window.setTimeout(() => {
       queueRef.current = queueRef.current.then(async () => {
         const current = dataRef.current;
-        if (current === null) return;
+        // An empty list (a fresh install) must never take the place of real copies.
+        if (current === null || current.items.length === 0) return;
+        const written = localStorage.getItem(WRITTEN_KEY);
         const today = todayISO(new Date());
         try {
+          if (written === stamp && (await invoke<string | null>('latest_backup', { dir })) !== null) {
+            setError(null);
+            return;
+          }
           await invoke('write_backup', {
             dir,
             name: backupFileName(today),
             json: JSON.stringify(current, null, 2),
             keep: BACKUPS_KEPT,
+            // The first write to a folder must not replace a copy made by another install.
+            keepExisting: written === null || !written.startsWith(`${dir}\n`),
           });
           localStorage.setItem(WRITTEN_KEY, stamp);
           setError(null);

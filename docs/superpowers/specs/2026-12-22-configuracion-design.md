@@ -62,6 +62,8 @@ Los cambios se guardan al momento, sin botón "Guardar" (la moneda, al salir del
 
 **Copia**
 - Un archivo con todos los datos, `recordatorios-AAAA-MM-DD.json`.
+- La copia manual se sugiere como `mi-copia-recordatorios-AAAA-MM-DD.json`, fuera de la rotación.
+- Una lista vacía no genera copia automática. Si la carpeta elegida ya tiene copias, se ofrece restaurar la más reciente, y la primera escritura nunca reemplaza un archivo ajeno (se renombra a `anterior-...`).
 - Automática: apagada hasta elegir carpeta. Al elegirla se guarda una copia enseguida. Después, se actualiza la del día cuando hay cambios. Se conservan las 10 fechas más recientes; solo se borran archivos con ese patrón de nombre.
 - Si falla (carpeta movida, disco lleno), la app sigue guardando sus datos normales y muestra un aviso con la forma de elegir otra carpeta.
 
