@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DataError } from '../storage';
-import { backupContent, backupFileName, readBackup, restoreData } from './backup';
+import { backupContent, backupFileName, readBackup, restoreData, shouldWriteCopy } from './backup';
 import { addItems, emptyData } from './items';
 import type { AppData } from './types';
 
@@ -73,5 +73,19 @@ describe('damaged copies', () => {
     }
     const noName = { ...emptyData(), categories: [{ color: 'red', icon: 'tag' }] };
     expect(() => readBackup(JSON.stringify(noName))).toThrow(DataError);
+  });
+});
+
+describe('email setting in copies', () => {
+  it('produces a new copy when the switch changes', () => {
+    const data = withItem('Luz');
+    const on = { ...data, settings: { ...data.settings, emailAlerts: true } };
+    expect(backupContent(on)).not.toBe(backupContent(data));
+  });
+
+  it('writes an empty list only over a folder this install already wrote', () => {
+    expect(shouldWriteCopy(0, false)).toBe(false);
+    expect(shouldWriteCopy(0, true)).toBe(true);
+    expect(shouldWriteCopy(2, false)).toBe(true);
   });
 });

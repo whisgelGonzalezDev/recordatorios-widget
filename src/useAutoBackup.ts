@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { BACKUPS_KEPT, backupContent, backupFileName } from './domain/backup';
+import { BACKUPS_KEPT, backupContent, backupFileName, shouldWriteCopy } from './domain/backup';
 import { todayISO } from './domain/dates';
 import type { AppData } from './domain/types';
 
@@ -32,9 +32,10 @@ export function useAutoBackup(
     const timer = window.setTimeout(() => {
       queueRef.current = queueRef.current.then(async () => {
         const current = dataRef.current;
-        // An empty list (a fresh install) must never take the place of real copies.
-        if (current === null || current.items.length === 0) return;
+        if (current === null) return;
         const written = localStorage.getItem(WRITTEN_KEY);
+        const ownsFolder = written !== null && written.startsWith(`${dir}\n`);
+        if (!shouldWriteCopy(current.items.length, ownsFolder)) return;
         const today = todayISO(new Date());
         try {
           if (written === stamp && (await invoke<string | null>('latest_backup', { dir })) !== null) {
@@ -47,7 +48,7 @@ export function useAutoBackup(
             json: JSON.stringify(current, null, 2),
             keep: BACKUPS_KEPT,
             // The first write to a folder must not replace a copy made by another install.
-            keepExisting: written === null || !written.startsWith(`${dir}\n`),
+            keepExisting: !ownsFolder,
           });
           localStorage.setItem(WRITTEN_KEY, stamp);
           setError(null);

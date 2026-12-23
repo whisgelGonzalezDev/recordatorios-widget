@@ -19,6 +19,7 @@ export function emptyData(): AppData {
       theme: 'system',
       backupDir: null,
       lastBackupDate: null,
+      emailAlerts: false,
     },
     lastPaid: null,
     lastDailyDate: null,

@@ -9,12 +9,20 @@ export function backupFileName(today: string): string {
 
 /** Only what the person would miss: housekeeping changes must not produce a new copy. */
 export function backupContent(data: AppData): string {
-  const { defaultCurrency, dailyTime, defaultLeadDays, theme } = data.settings;
+  const { defaultCurrency, dailyTime, defaultLeadDays, theme, emailAlerts } = data.settings;
   return JSON.stringify({
     items: data.items,
     categories: data.categories,
-    settings: { defaultCurrency, dailyTime, defaultLeadDays, theme },
+    settings: { defaultCurrency, dailyTime, defaultLeadDays, theme, emailAlerts },
   });
+}
+
+/**
+ * An empty list from a fresh install must not replace real copies, but once this install owns the
+ * folder it has to reach it, or deleted reminders would keep being mailed.
+ */
+export function shouldWriteCopy(itemCount: number, folderWrittenBefore: boolean): boolean {
+  return itemCount > 0 || folderWrittenBefore;
 }
 
 export function readBackup(raw: string): AppData {

@@ -67,6 +67,7 @@ function fillSettings(raw: Record<string, unknown>): Settings {
     defaultLeadDays: Number.isInteger(lead) && lead >= 0 && lead <= 365 ? lead : defaults.defaultLeadDays,
     theme: ['system', 'light', 'dark'].includes(settings.theme) ? settings.theme : defaults.theme,
     backupDir: typeof settings.backupDir === 'string' ? settings.backupDir : null,
+    emailAlerts: settings.emailAlerts === true,
   };
 }
 

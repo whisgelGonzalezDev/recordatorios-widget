@@ -27,6 +27,7 @@ export interface Settings {
   theme: Theme;
   backupDir: string | null;
   lastBackupDate: string | null;
+  emailAlerts: boolean;
 }
 
 export type CategoryColor =
