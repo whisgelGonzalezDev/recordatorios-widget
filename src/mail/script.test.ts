@@ -429,3 +429,29 @@ describe('other people', () => {
     expect(run.sent).toHaveLength(1);
   });
 });
+
+describe('activation with marked people', () => {
+  const value = (settings: object = {}) =>
+    shared([item('Nube', '2026-12-24', { notify: ['a'] })], [ana, beto], settings);
+  // 08:00 in Caracas, before the daily hour.
+  const early = () => load([copy(value())]);
+
+  it('tells them right away, once', () => {
+    const run = early();
+    run.api.activar();
+    run.api.activar();
+    run.clock.now += 4 * HOUR;
+    run.api.revisar();
+    expect(run.sent.filter((m) => m.to === ana.email)).toHaveLength(1);
+    expect(run.sent.filter((m) => m.to === beto.email)).toHaveLength(0);
+    const tests = run.sent.filter((m) => m.subject.includes('prueba'));
+    expect(tests[0].body).toContain('Acabo de avisar a 1 persona.');
+    expect(tests[1].body).not.toContain('Acabo de avisar');
+  });
+
+  it('tells nobody while the switch is off', () => {
+    const run = load([copy(value({ emailAlerts: false }))]);
+    run.api.activar();
+    expect(run.sent.map((m) => m.to)).toEqual(['yo@example.com']);
+  });
+});
