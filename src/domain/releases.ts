@@ -1,7 +1,7 @@
-export type StepId = 'create' | 'test' | 'import' | 'category' | 'autostart' | 'backup' | 'email';
+export type StepId = 'create' | 'test' | 'import' | 'category' | 'autostart' | 'backup' | 'email' | 'people';
 
 export interface Slide {
-  icon: 'bell' | 'tray' | 'import' | 'sparkles' | 'shield' | 'mail';
+  icon: 'bell' | 'tray' | 'import' | 'sparkles' | 'shield' | 'mail' | 'users';
   title: string;
   body: string;
 }
@@ -96,6 +96,19 @@ export const RELEASES: Release[] = [
     ],
     steps: [
       { id: 'email', title: 'Recibe avisos por correo', hint: 'Para enterarte fuera de la PC' },
+    ],
+  },
+  {
+    version: '0.5.0',
+    slides: [
+      {
+        icon: 'users',
+        title: 'Avisa a otras personas',
+        body: 'Marca en cada recordatorio a quién más avisar: recibe por correo solo lo suyo.',
+      },
+    ],
+    steps: [
+      { id: 'people', title: 'Avisa a otras personas', hint: 'Agrégalas en Ajustes, Correo' },
     ],
   },
 ];

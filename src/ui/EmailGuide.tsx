@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { completeStep } from '../domain/onboarding';
 import type { AppData } from '../domain/types';
+import { PeopleList } from './PeopleList';
 import script from '../mail/script.js?raw';
 
 interface Props {
@@ -16,6 +17,7 @@ export function EmailGuide({ data, onChange, onChooseFolder }: Props) {
   const [failed, setFailed] = useState(false);
   const [manual, setManual] = useState(false);
   const confirmed = data.onboarding.doneSteps.includes('email');
+  const needsUpdate = data.people.length > 0 && !data.onboarding.doneSteps.includes('people');
 
   const setEnabled = (value: boolean) =>
     onChange((d) => ({ ...d, settings: { ...d.settings, emailAlerts: value } }));
@@ -64,7 +66,7 @@ export function EmailGuide({ data, onChange, onChooseFolder }: Props) {
           {data.items.length === 0 && (
             <p className="settings-help"><b>Agrega al menos un recordatorio antes de activarlo.</b></p>
           )}
-          <details className="email-steps" open={!confirmed}>
+          <details className="email-steps" open={!confirmed || needsUpdate}>
             <summary>{confirmed ? 'Ver los pasos de nuevo' : 'Actívalo (solo una vez)'}</summary>
             <ol>
               <li>Toca <b>Copiar programa</b>.</li>
@@ -79,7 +81,7 @@ export function EmailGuide({ data, onChange, onChooseFolder }: Props) {
             </ol>
             <p className="settings-help">
               Google pedirá acceso a tus archivos de Drive y a enviar correo. El programa solo lee las
-              copias de Recordatorios y solo te escribe a ti.
+              copias de Recordatorios, y escribe a ti y a las personas que marques.
             </p>
             <div className="guide-actions">
               <button type="button" className="btn btn-primary" onClick={() => void copyScript()}>
@@ -118,6 +120,8 @@ export function EmailGuide({ data, onChange, onChooseFolder }: Props) {
               )}
             </div>
           )}
+          <PeopleList data={data} onChange={onChange} />
+
           <p className="settings-help">
             La app no puede comprobar que Google siga enviando. Si dejan de llegar, repite el paso 4.
           </p>
