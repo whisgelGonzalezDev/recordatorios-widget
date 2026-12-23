@@ -17,7 +17,7 @@ Que quien usa o paga algo reciba un correo cuando está por vencer, sin ver el r
 - Salen del Gmail del dueño, a la misma hora diaria.
 - Un aviso cuando el recordatorio entra en su plazo (o al marcar a la persona, si ya estaba dentro) y otro el día del vencimiento. Si ambos caen el mismo día, uno solo.
 - Vencidos: no se les insiste. Pagados: no se envían.
-- Un correo por persona y por día, agrupando sus recordatorios.
+- Un correo por persona y por día, agrupando sus recordatorios. Excepción: algo que vence hoy y se marcó después del envío sale igual.
 - Contenido: saludo, nombre, fecha y monto de lo suyo. Sin notas ni datos de otros.
 - El correo del dueño no cambia.
 
