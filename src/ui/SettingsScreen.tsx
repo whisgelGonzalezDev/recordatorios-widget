@@ -5,6 +5,7 @@ import { todayISO } from '../domain/dates';
 import { WRITTEN_KEY } from '../useAutoBackup';
 import { completeStep } from '../domain/onboarding';
 import type { AppData, Settings, Theme } from '../domain/types';
+import { EmailGuide } from './EmailGuide';
 import { formatDisplayDate } from './format';
 
 interface Props {
@@ -167,6 +168,8 @@ export function SettingsScreen({
         </label>
         <button type="button" className="btn" onClick={onTestNotification}>Probar aviso</button>
       </section>
+
+      <EmailGuide data={data} onChange={onChange} onChooseFolder={() => void chooseFolder()} />
 
       <section className="settings-section">
         <h2 className="group-title">Apariencia</h2>

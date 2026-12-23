@@ -1,7 +1,7 @@
-export type StepId = 'create' | 'test' | 'import' | 'category' | 'autostart' | 'backup';
+export type StepId = 'create' | 'test' | 'import' | 'category' | 'autostart' | 'backup' | 'email';
 
 export interface Slide {
-  icon: 'bell' | 'tray' | 'import' | 'sparkles' | 'shield';
+  icon: 'bell' | 'tray' | 'import' | 'sparkles' | 'shield' | 'mail';
   title: string;
   body: string;
 }
@@ -83,6 +83,19 @@ export const RELEASES: Release[] = [
     ],
     steps: [
       { id: 'backup', title: 'Protege tus datos', hint: 'Elige una carpeta para la copia automática' },
+    ],
+  },
+  {
+    version: '0.4.0',
+    slides: [
+      {
+        icon: 'mail',
+        title: 'Avisos por correo',
+        body: 'Recibe en tu Gmail lo que está por vencer, aunque la PC esté apagada. Se activa en Ajustes.',
+      },
+    ],
+    steps: [
+      { id: 'email', title: 'Recibe avisos por correo', hint: 'Para enterarte fuera de la PC' },
     ],
   },
 ];

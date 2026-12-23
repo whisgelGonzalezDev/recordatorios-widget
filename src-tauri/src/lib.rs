@@ -97,6 +97,11 @@ fn save_before_restore(app: tauri::AppHandle, json: String) -> Result<(), String
 }
 
 #[tauri::command]
+fn open_script_page() -> Result<(), String> {
+    notifications::open("https://script.google.com/home").map_err(|err| err.to_string())
+}
+
+#[tauri::command]
 fn write_file(path: String, bytes: Vec<u8>) -> Result<(), String> {
     backups::write_atomic(std::path::Path::new(&path), &bytes).map_err(|err| err.to_string())
 }
@@ -144,7 +149,8 @@ pub fn run() {
             latest_backup,
             read_backup,
             save_before_restore,
-            open_notification_settings
+            open_notification_settings,
+            open_script_page
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

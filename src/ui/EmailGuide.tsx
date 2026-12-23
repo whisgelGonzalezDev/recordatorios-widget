@@ -1,0 +1,111 @@
+import { useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
+import { completeStep } from '../domain/onboarding';
+import type { AppData } from '../domain/types';
+import script from '../mail/script.js?raw';
+
+interface Props {
+  data: AppData;
+  onChange: (change: (d: AppData) => AppData) => void;
+  onChooseFolder: () => void;
+}
+
+export function EmailGuide({ data, onChange, onChooseFolder }: Props) {
+  const { emailAlerts, backupDir, lastBackupDate } = data.settings;
+  const [note, setNote] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const confirmed = data.onboarding.doneSteps.includes('email');
+
+  const setEnabled = (value: boolean) =>
+    onChange((d) => ({ ...d, settings: { ...d.settings, emailAlerts: value } }));
+
+  async function copyScript() {
+    try {
+      await navigator.clipboard.writeText(script);
+      setNote('Programa copiado. Ahora abre Google y pégalo.');
+    } catch {
+      setNote('No se pudo copiar. Inténtalo otra vez.');
+    }
+  }
+
+  function openGoogle() {
+    void invoke('open_script_page').catch(() => setNote('Abre script.google.com en tu navegador.'));
+  }
+
+  return (
+    <section className="settings-section">
+      <h2 className="group-title">Correo</h2>
+      <label className="settings-checkbox">
+        <input type="checkbox" checked={emailAlerts} onChange={(e) => setEnabled(e.currentTarget.checked)} />
+        <span>Avisarme por correo</span>
+      </label>
+
+      {!emailAlerts ? (
+        <p className="settings-help">
+          Un correo al día a tu Gmail con lo que hay que atender, aunque la PC esté apagada.
+        </p>
+      ) : backupDir === null ? (
+        <>
+          <p className="settings-help">
+            Primero elige una carpeta que esté dentro de <b>Google Drive</b>: de ahí se leen tus datos.
+          </p>
+          <button type="button" className="btn btn-primary" onClick={onChooseFolder}>Elegir carpeta</button>
+        </>
+      ) : (
+        <>
+          <p className="settings-help">
+            Comprueba que esta carpeta sea de Google Drive: <b className="settings-path">{backupDir}</b>
+            {lastBackupDate === null && '. Aún no tiene ninguna copia.'}
+          </p>
+          <details className="email-steps" open={!confirmed}>
+            <summary>{confirmed ? 'Ver los pasos de nuevo' : 'Actívalo (solo una vez)'}</summary>
+            <ol>
+              <li>Toca <b>Copiar programa</b>.</li>
+              <li>Toca <b>Abrir Google</b> y entra con tu Gmail. Pulsa <b>Nuevo proyecto</b>.</li>
+              <li>Borra lo que aparezca, pega (Ctrl + V) y pulsa <b>Guardar</b>.</li>
+              <li>Arriba elige <b>activar</b> y pulsa <b>Ejecutar</b>.</li>
+              <li>
+                Google pedirá permiso. Como el programa es tuyo, dirá que <b>no está verificado</b>:
+                pulsa <b>Configuración avanzada</b>, <b>Ir a (el proyecto)</b> y <b>Permitir</b>.
+              </li>
+              <li>Te llegará un correo de prueba.</li>
+            </ol>
+            <p className="settings-help">
+              Google pedirá acceso a tus archivos de Drive y a enviar correo. El programa solo lee las
+              copias de Recordatorios y solo te escribe a ti.
+            </p>
+            <div className="guide-actions">
+              <button type="button" className="btn btn-primary" onClick={() => void copyScript()}>
+                Copiar programa
+              </button>
+              <button type="button" className="btn" onClick={openGoogle}>Abrir Google</button>
+            </div>
+            {note !== null && <p className="settings-help" role="status">{note}</p>}
+          </details>
+
+          {!confirmed && (
+            <div className="guide">
+              <strong>¿Te llegó el correo de prueba?</strong>
+              <div className="guide-actions">
+                <button type="button" className="btn btn-primary" onClick={() => onChange((d) => completeStep(d, 'email'))}>
+                  Sí, llegó
+                </button>
+                <button type="button" className="btn" onClick={() => setFailed(true)}>No llegó</button>
+              </div>
+              {failed && (
+                <ul className="email-help">
+                  <li>Mira en <b>Spam</b> y en <b>Promociones</b>.</li>
+                  <li>Espera a que Google Drive termine de sincronizar y pulsa <b>Ejecutar</b> otra vez.</li>
+                  <li>Si Google muestra un mensaje en rojo, ahí dice qué falta.</li>
+                </ul>
+              )}
+            </div>
+          )}
+          <p className="settings-help">
+            La app no puede comprobar que Google siga enviando. Si dejan de llegar, repite el paso 4.
+          </p>
+        </>
+      )}
+    </section>
+  );
+}

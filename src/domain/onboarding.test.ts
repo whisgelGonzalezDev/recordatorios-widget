@@ -13,28 +13,33 @@ describe('onboarding', () => {
   it('shows the intro and every step on a new install', () => {
     const o = emptyData().onboarding;
     expect(pendingSlides(o)).toHaveLength(3);
-    expect(visibleSteps(o).map((s) => s.id)).toEqual(['create', 'test', 'import', 'category', 'autostart', 'backup']);
+    expect(visibleSteps(o).map((s) => s.id)).toEqual(['create', 'test', 'import', 'category', 'autostart', 'backup', 'email']);
   });
 
   it('shows only what is new to an upgrading user', () => {
     const o = upgraded().onboarding;
-    expect(pendingSlides(o)).toHaveLength(3);
-    expect(visibleSteps(o).map((s) => s.id)).toEqual(['test', 'category', 'backup']);
+    expect(pendingSlides(o)).toHaveLength(4);
+    expect(visibleSteps(o).map((s) => s.id)).toEqual(['test', 'category', 'backup', 'email']);
   });
 
   it('shows a 0.2.0 user only the notification help', () => {
     const o = { ...upgraded().onboarding, seenRelease: '0.2.0' };
-    expect(pendingSlides(o).map((s) => s.title)).toEqual(['Ayuda con los avisos', 'Ajustes y copias de seguridad']);
+    expect(pendingSlides(o).map((s) => s.title)).toEqual(['Ayuda con los avisos', 'Ajustes y copias de seguridad', 'Avisos por correo']);
   });
 
   it('shows a 0.2.1 user only the settings slide', () => {
     const o = { ...upgraded().onboarding, seenRelease: '0.2.1' };
-    expect(pendingSlides(o).map((s) => s.title)).toEqual(['Ajustes y copias de seguridad']);
+    expect(pendingSlides(o).map((s) => s.title)).toEqual(['Ajustes y copias de seguridad', 'Avisos por correo']);
+  });
+
+  it('shows a 0.3.0 user only the email slide', () => {
+    const o = { ...upgraded().onboarding, seenRelease: '0.3.0' };
+    expect(pendingSlides(o).map((s) => s.title)).toEqual(['Avisos por correo']);
   });
 
   it('remembers the release once seen', () => {
     const next = markSeen(upgraded());
-    expect(next.onboarding.seenRelease).toBe('0.3.0');
+    expect(next.onboarding.seenRelease).toBe('0.4.0');
     expect(pendingSlides(next.onboarding)).toEqual([]);
     expect(markSeen(next)).toBe(next);
   });
@@ -52,7 +57,7 @@ describe('onboarding', () => {
     const next = restartTour(seen);
     expect(next.items).toBe(seen.items);
     expect(pendingSlides(next.onboarding)).toHaveLength(3);
-    expect(visibleSteps(next.onboarding)).toHaveLength(6);
+    expect(visibleSteps(next.onboarding)).toHaveLength(7);
     expect(next.onboarding.checklistDismissed).toBe(false);
   });
 
@@ -67,7 +72,7 @@ describe('dismissed checklist after an update', () => {
     const next = markSeen(dismissChecklist(upgraded()));
     expect(next.onboarding.checklistDismissed).toBe(false);
     expect(next.onboarding.baseRelease).toBe('0.1.0');
-    expect(visibleSteps(next.onboarding).map((s) => s.id)).toEqual(['test', 'category', 'backup']);
+    expect(visibleSteps(next.onboarding).map((s) => s.id)).toEqual(['test', 'category', 'backup', 'email']);
   });
 
   it('stays hidden on a new install', () => {
