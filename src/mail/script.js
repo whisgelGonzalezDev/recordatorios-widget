@@ -26,6 +26,11 @@ function activar() {
   }
   var count = personas(copy.data).length;
   body += '\n\nPuede avisar a ' + count + (count === 1 ? ' persona.' : ' personas.');
+  // Activating is an explicit request, so marked people are told without waiting for the daily hour.
+  var told = copy.data.settings.emailAlerts
+    ? avisarPersonas(PropertiesService.getUserProperties(), copy.data, now.today)
+    : 0;
+  if (told > 0) body += ' Acabo de avisar a ' + told + (told === 1 ? ' persona.' : ' personas.');
   enviar('Recordatorios: correo de prueba', body);
 }
 
@@ -73,6 +78,7 @@ function avisarPersonas(props, data, today) {
 
   var failed = [];
   var mailed = {};
+  var delivered = 0;
   result.mails.forEach(function (mail) {
     var id = mail.person.id;
     mailed[id] = true;
@@ -81,6 +87,7 @@ function avisarPersonas(props, data, today) {
       // Recorded before sending: a mail that cannot be recorded would repeat every hour.
       props.setProperty('p:' + id, JSON.stringify(state));
       MailApp.sendEmail(mail.person.email, mail.subject, mail.body);
+      delivered++;
     } catch (error) {
       failed.push(mail.person.name + ' (' + mail.person.email + '): ' + error.message);
       // Unrecorded again: due today is retried next hour, the rest tomorrow.
@@ -105,6 +112,7 @@ function avisarPersonas(props, data, today) {
     props.setProperty('avisoEnvio', today);
     enviar('Recordatorios: no pude avisar a alguien', failed.join('\n'));
   }
+  return delivered;
 }
 
 // What was sent is kept until its date passes, even if unmarked, paid or removed meanwhile,
