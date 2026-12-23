@@ -16,8 +16,13 @@ pub fn blocked(_app_id: &str) -> bool {
 }
 
 pub fn open_settings() -> std::io::Result<()> {
+    open("ms-settings:notifications")
+}
+
+/// Only fixed addresses are passed here; the webview cannot choose what gets opened.
+pub fn open(address: &str) -> std::io::Result<()> {
     std::process::Command::new("explorer")
-        .arg("ms-settings:notifications")
+        .arg(address)
         .spawn()
         .map(|_| ())
 }

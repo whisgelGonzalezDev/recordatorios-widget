@@ -34,7 +34,9 @@ describe('emptyData', () => {
         theme: 'system',
         backupDir: null,
         lastBackupDate: null,
+        emailAlerts: false,
       },
+      people: [],
       lastPaid: null,
       lastDailyDate: null,
     });

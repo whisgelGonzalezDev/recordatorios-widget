@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DataError } from '../storage';
-import { backupContent, backupFileName, readBackup, restoreData } from './backup';
+import { backupContent, backupFileName, readBackup, restoreData, shouldWriteCopy } from './backup';
 import { addItems, emptyData } from './items';
 import type { AppData } from './types';
 
@@ -27,7 +27,7 @@ describe('backup', () => {
 
   it('restores user data and keeps what belongs to this PC', () => {
     const current = withItem('Actual');
-    current.settings = { ...current.settings, autostart: false, backupDir: 'D:/aqui', lastBackupDate: '2026-12-20' };
+    current.settings = { ...current.settings, emailAlerts: true, autostart: false, backupDir: 'D:/aqui', lastBackupDate: '2026-12-20' };
     current.onboarding = { ...current.onboarding, seenRelease: '0.3.0' };
     current.lastDailyDate = '2026-12-22';
     const incoming = withItem('Copiado');
@@ -40,6 +40,7 @@ describe('backup', () => {
     expect(next.settings).toEqual({
       ...incoming.settings,
       autostart: false,
+      emailAlerts: true,
       backupDir: 'D:/aqui',
       lastBackupDate: '2026-12-20',
     });
@@ -73,5 +74,19 @@ describe('damaged copies', () => {
     }
     const noName = { ...emptyData(), categories: [{ color: 'red', icon: 'tag' }] };
     expect(() => readBackup(JSON.stringify(noName))).toThrow(DataError);
+  });
+});
+
+describe('email setting in copies', () => {
+  it('produces a new copy when the switch changes', () => {
+    const data = withItem('Luz');
+    const on = { ...data, settings: { ...data.settings, emailAlerts: true } };
+    expect(backupContent(on)).not.toBe(backupContent(data));
+  });
+
+  it('writes an empty list only over a folder this install already wrote', () => {
+    expect(shouldWriteCopy(0, false)).toBe(false);
+    expect(shouldWriteCopy(0, true)).toBe(true);
+    expect(shouldWriteCopy(2, false)).toBe(true);
   });
 });

@@ -78,5 +78,6 @@ describe('settings defaults', () => {
   it('replaces invalid values with the defaults', () => {
     const settings = withSettings({ dailyTime: '25:99', defaultLeadDays: -2, theme: 'rosa', backupDir: 5 });
     expect(settings).toEqual(emptyData().settings);
+    expect(withSettings({ emailAlerts: 'si' }).emailAlerts).toBe(false);
   });
 });

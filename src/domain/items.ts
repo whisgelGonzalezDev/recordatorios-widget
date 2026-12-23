@@ -11,6 +11,7 @@ export function emptyData(): AppData {
     version: 2,
     items: [],
     categories: defaultCategories(),
+    people: [],
     settings: {
       defaultCurrency: 'USD',
       autostart: true,
@@ -19,6 +20,7 @@ export function emptyData(): AppData {
       theme: 'system',
       backupDir: null,
       lastBackupDate: null,
+      emailAlerts: false,
     },
     lastPaid: null,
     lastDailyDate: null,

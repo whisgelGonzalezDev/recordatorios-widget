@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { parseAmount } from '../domain/amount';
-import type { Category, Draft, Item, Repeat } from '../domain/types';
+import type { Category, Draft, Item, Person, Repeat } from '../domain/types';
 import { CategoryBadge } from './CategoryBadge';
 import { findCategory } from '../domain/categories';
 
 interface ItemFormProps {
   initialItem: Item | null;
   categories: Category[];
+  people: Person[];
   defaultLeadDays: number;
   defaultCurrency: string;
   today: string;
@@ -19,6 +20,7 @@ interface ItemFormProps {
 export function ItemForm({
   initialItem,
   categories,
+  people,
   defaultLeadDays,
   defaultCurrency,
   today,
@@ -42,6 +44,7 @@ export function ItemForm({
     initialItem !== null ? String(initialItem.leadDays) : String(defaultLeadDays),
   );
   const [notes, setNotes] = useState(initialItem?.notes ?? '');
+  const [notify, setNotify] = useState<string[]>(initialItem?.notify ?? []);
   const [validationError, setValidationError] = useState<string | null>(null);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -97,6 +100,7 @@ export function ItemForm({
       repeat,
       leadDays: parsedLeadDays,
       notes: notes.trim(),
+      notify: notify.filter((id) => people.some((p) => p.id === id)),
       ...(parsedAmount !== undefined ? { amount: parsedAmount } : {}),
       ...(trimmedCurrency !== '' ? { currency: trimmedCurrency } : {}),
     };
@@ -237,6 +241,25 @@ export function ItemForm({
           placeholder="Opcional"
         />
       </div>
+
+      {people.length > 0 && (
+        <fieldset className="notify">
+          <legend>Avisar también a (por correo)</legend>
+          {people.map((person) => (
+            <label key={person.id}>
+              <input
+                type="checkbox"
+                checked={notify.includes(person.id)}
+                onChange={(e) => {
+                  const marked = e.currentTarget.checked;
+                  setNotify((ids) => (marked ? [...ids, person.id] : ids.filter((id) => id !== person.id)));
+                }}
+              />
+              <span>{person.name}</span>
+            </label>
+          ))}
+        </fieldset>
+      )}
 
       {confirmingDelete && onDelete !== undefined && (
         <div className="confirm-bar" role="alert">

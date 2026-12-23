@@ -9,12 +9,21 @@ export function backupFileName(today: string): string {
 
 /** Only what the person would miss: housekeeping changes must not produce a new copy. */
 export function backupContent(data: AppData): string {
-  const { defaultCurrency, dailyTime, defaultLeadDays, theme } = data.settings;
+  const { defaultCurrency, dailyTime, defaultLeadDays, theme, emailAlerts } = data.settings;
   return JSON.stringify({
     items: data.items,
     categories: data.categories,
-    settings: { defaultCurrency, dailyTime, defaultLeadDays, theme },
+    people: data.people,
+    settings: { defaultCurrency, dailyTime, defaultLeadDays, theme, emailAlerts },
   });
+}
+
+/**
+ * An empty list from a fresh install must not replace real copies, but once this install owns the
+ * folder it has to reach it, or deleted reminders would keep being mailed.
+ */
+export function shouldWriteCopy(itemCount: number, folderWrittenBefore: boolean): boolean {
+  return itemCount > 0 || folderWrittenBefore;
 }
 
 export function readBackup(raw: string): AppData {
@@ -39,10 +48,12 @@ export function readBackup(raw: string): AppData {
 }
 
 export function restoreData(current: AppData, incoming: AppData): AppData {
-  const { autostart, backupDir, lastBackupDate } = current.settings;
+  const { autostart, backupDir, lastBackupDate, emailAlerts } = current.settings;
   return {
     ...incoming,
-    settings: { ...incoming.settings, autostart, backupDir, lastBackupDate },
+    // A copy made before there were people must not erase the current ones.
+    people: incoming.people.length > 0 ? incoming.people : current.people,
+    settings: { ...incoming.settings, autostart, backupDir, lastBackupDate, emailAlerts },
     lastPaid: null,
     lastDailyDate: current.lastDailyDate,
     onboarding: current.onboarding,

@@ -5,6 +5,7 @@ import { todayISO } from '../domain/dates';
 import { WRITTEN_KEY } from '../useAutoBackup';
 import { completeStep } from '../domain/onboarding';
 import type { AppData, Settings, Theme } from '../domain/types';
+import { EmailGuide } from './EmailGuide';
 import { formatDisplayDate } from './format';
 
 interface Props {
@@ -70,6 +71,31 @@ export function SettingsScreen({
     };
   }
 
+  /** The script keeps reading the last copy in Drive, so that one has to say "off". */
+  async function silenceFolder() {
+    if (!settings.emailAlerts || settings.backupDir === null) return;
+    const off = { ...data, settings: { ...settings, emailAlerts: false } };
+    try {
+      await invoke('write_backup', {
+        dir: settings.backupDir,
+        name: backupFileName(todayISO(new Date())),
+        json: JSON.stringify(off, null, 2),
+        keep: BACKUPS_KEPT,
+        keepExisting: false,
+      });
+    } catch {
+      report(
+        'No se pudo avisar a la carpeta anterior. Si siguen llegando correos, borra el activador en script.google.com.',
+        true,
+      );
+    }
+  }
+
+  async function disableFolder() {
+    await silenceFolder();
+    set({ backupDir: null });
+  }
+
   async function chooseFolder() {
     setMessage(null);
     try {
@@ -86,8 +112,12 @@ export function SettingsScreen({
       } catch {
         report('La carpeta tiene una copia que no se pudo leer.', true);
       }
-      // Forces a copy now, even if this folder was used before.
-      localStorage.removeItem(WRITTEN_KEY);
+      // Forces a copy now. Choosing the same folder again keeps it ours, so an empty list reaches it.
+      if (dir === settings.backupDir) localStorage.setItem(WRITTEN_KEY, `${dir}\n`);
+      else {
+        await silenceFolder();
+        localStorage.removeItem(WRITTEN_KEY);
+      }
       onChange((d) =>
         completeStep({ ...d, settings: { ...d.settings, backupDir: dir } }, 'backup'),
       );
@@ -168,6 +198,8 @@ export function SettingsScreen({
         <button type="button" className="btn" onClick={onTestNotification}>Probar aviso</button>
       </section>
 
+      <EmailGuide data={data} onChange={onChange} onChooseFolder={() => void chooseFolder()} />
+
       <section className="settings-section">
         <h2 className="group-title">Apariencia</h2>
         <div className="segmented" role="group" aria-label="Tema">
@@ -207,7 +239,7 @@ export function SettingsScreen({
             {settings.backupDir === null ? 'Elegir carpeta' : 'Cambiar carpeta'}
           </button>
           {settings.backupDir !== null && (
-            <button type="button" className="btn" onClick={() => set({ backupDir: null })}>Desactivar</button>
+            <button type="button" className="btn" onClick={() => void disableFolder()}>Desactivar</button>
           )}
         </div>
         <div className="guide-actions">

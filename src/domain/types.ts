@@ -13,6 +13,8 @@ export interface Item {
   notes: string;
   completed: boolean;
   pendingAnnounce: boolean;
+  /** Ids of the people who also get an email about it. */
+  notify?: string[];
 }
 
 export type Draft = Omit<Item, 'id' | 'anchorDay' | 'completed' | 'pendingAnnounce'>;
@@ -27,6 +29,7 @@ export interface Settings {
   theme: Theme;
   backupDir: string | null;
   lastBackupDate: string | null;
+  emailAlerts: boolean;
 }
 
 export type CategoryColor =
@@ -49,10 +52,17 @@ export interface Onboarding {
   checklistDismissed: boolean;
 }
 
+export interface Person {
+  id: string;
+  name: string;
+  email: string;
+}
+
 export interface AppData {
   version: 2;
   items: Item[];
   categories: Category[];
+  people: Person[];
   settings: Settings;
   lastPaid: Item | null;
   lastDailyDate: string | null;

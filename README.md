@@ -18,6 +18,9 @@ Al actualizar desde 0.1.0 se guarda una copia de los datos en `data.v1.json`.
 ## Ajustes y copias
 En Ajustes se cambia la hora del aviso, la anticipacion, el tema y la moneda. La copia automatica guarda en la carpeta elegida un archivo por dia con cambios y conserva 10. Restaurar deja antes lo actual en `data.antes-de-restaurar.json`.
 
+## Avisos por correo
+En Ajustes, Correo: la app entrega un programa de Google Apps Script (`src/mail/script.js`) que lee la copia automatica en Google Drive y envia un correo diario. La activacion la hace cada persona en su cuenta. Tambien avisa a las personas marcadas en cada recordatorio, solo de lo suyo; al actualizar la app hay que volver a pegar el programa.
+
 ## Desarrollo
 Requiere Node, yarn, Rust y las Build Tools de Visual Studio con C++.
 
