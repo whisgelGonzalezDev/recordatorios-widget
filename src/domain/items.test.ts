@@ -36,6 +36,7 @@ describe('emptyData', () => {
         lastBackupDate: null,
         emailAlerts: false,
       },
+      people: [],
       lastPaid: null,
       lastDailyDate: null,
     });

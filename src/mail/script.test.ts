@@ -16,6 +16,8 @@ function load(files: FakeFile[] = [], clock = { now: Date.parse('2026-12-22T12:0
   const props = new Map<string, string>();
   const triggers: string[] = [];
   const searches: string[] = [];
+  const failing = new Set<string>();
+  const limits = { property: Number.POSITIVE_INFINITY };
   // Only read methods exist on the Drive doubles, so any write attempt would throw.
   const services = {
     DriveApp: {
@@ -35,12 +37,21 @@ function load(files: FakeFile[] = [], clock = { now: Date.parse('2026-12-22T12:0
         };
       },
     },
-    MailApp: { sendEmail: (to: string, subject: string, body: string) => sent.push({ to, subject, body }) },
+    MailApp: {
+      sendEmail: (to: string, subject: string, body: string) => {
+        if (failing.has(to)) throw new Error('Dirección rechazada');
+        sent.push({ to, subject, body });
+      },
+    },
     PropertiesService: {
       getUserProperties: () => ({
         getProperty: (k: string) => props.get(k) ?? null,
-        setProperty: (k: string, v: string) => props.set(k, v),
+        setProperty: (k: string, v: string) => {
+          if (v.length > limits.property) throw new Error('Propiedad demasiado grande');
+          props.set(k, v);
+        },
         deleteProperty: (k: string) => props.delete(k),
+        getKeys: () => [...props.keys()],
       }),
     },
     ScriptApp: {
@@ -77,7 +88,7 @@ function load(files: FakeFile[] = [], clock = { now: Date.parse('2026-12-22T12:0
     'Date',
     `${source}\nreturn { pickLatest, dueItems, buildMail, decide, activar, revisar };`,
   )(...Object.values(services), FakeDate);
-  return { api, sent, props, triggers, searches, clock };
+  return { api, sent, props, triggers, searches, clock, failing, limits };
 }
 
 const item = (id: string, dueDate: string, extra: Partial<Item> = {}): Item => ({
@@ -242,5 +253,179 @@ describe('review findings', () => {
     const run = load([copy(data([]))]);
     run.api.activar();
     expect(run.sent[0].body).toContain('America/Caracas');
+  });
+});
+
+const ana = { id: 'a', name: 'Ana', email: 'ana@example.com' };
+const beto = { id: 'b', name: 'Beto', email: 'beto@example.com' };
+
+const shared = (items: Item[], people: object[] = [ana, beto], settings: object = {}) => ({
+  ...data(items, settings),
+  people,
+});
+
+describe('other people', () => {
+  const noon = { now: Date.parse('2026-12-22T16:00:00Z') };
+  const start = (value: object) => {
+    const files = [copy(value)];
+    const run = load(files, { ...noon });
+    const to = (email: string) => run.sent.filter((m) => m.to === email);
+    const nextDay = (date: string, next: object = value) => {
+      run.clock.now = Date.parse(`${date}T16:00:00Z`);
+      files[0] = copy(next, `recordatorios-${date}.json`);
+      run.api.revisar();
+    };
+    return { run, files, to, nextDay };
+  };
+
+  it('gets only their own reminders, without notes', () => {
+    const { run, to } = start(shared([
+      item('Nube', '2026-12-24', { notify: ['a'], notes: 'tarjeta azul', amount: 3, currency: 'USD' }),
+      item('Juegos', '2026-12-24', { notify: ['b'] }),
+      item('Luz', '2026-12-24'),
+    ]));
+    run.api.revisar();
+    const [mail] = to(ana.email);
+    expect(mail.subject).toBe('Recordatorio: Nube vence el 24/12');
+    expect(mail.body).toContain('Hola Ana,');
+    expect(mail.body).toContain('3 USD');
+    for (const hidden of ['tarjeta azul', 'Juegos', 'Luz']) expect(mail.body).not.toContain(hidden);
+    expect(to(beto.email)).toHaveLength(1);
+  });
+
+  it('is told when the term starts and again on the due day only', () => {
+    const value = shared([item('Nube', '2026-12-24', { notify: ['a'] })]);
+    const { run, to, nextDay } = start(value);
+    run.api.revisar();
+    run.clock.now += HOUR;
+    run.api.revisar();
+    nextDay('2026-12-23');
+    expect(to(ana.email)).toHaveLength(1);
+    nextDay('2026-12-24');
+    expect(to(ana.email)).toHaveLength(2);
+    expect(to(ana.email)[1].subject).toBe('Recordatorio: Nube vence hoy');
+    nextDay('2026-12-25');
+    expect(to(ana.email)).toHaveLength(2);
+  });
+
+  it('is not told about paid or overdue ones', () => {
+    const { run, to } = start(shared([
+      item('pagado', '2026-12-24', { notify: ['a'], completed: true }),
+      item('vencido', '2026-12-20', { notify: ['a'] }),
+    ]));
+    run.api.revisar();
+    expect(to(ana.email)).toHaveLength(0);
+  });
+
+  it('is told again when the date moves to the next period', () => {
+    const { run, to, nextDay } = start(shared([item('Nube', '2026-12-23', { notify: ['a'] })]));
+    run.api.revisar();
+    nextDay('2027-01-21', shared([item('Nube', '2027-01-23', { notify: ['a'] })]));
+    expect(to(ana.email)).toHaveLength(2);
+  });
+
+  it('gets something due today even when marked after the daily mail', () => {
+    const first = item('Nube', '2026-12-24', { notify: ['a'] });
+    const { run, files, to } = start(shared([first]));
+    run.api.revisar();
+    files[0] = copy(shared([first, item('Juegos', '2026-12-22', { notify: ['a'] })]));
+    run.clock.now += HOUR;
+    run.api.revisar();
+    run.clock.now += HOUR;
+    run.api.revisar();
+    expect(to(ana.email)).toHaveLength(2);
+    expect(to(ana.email)[1].body).toContain('Juegos');
+  });
+
+  it('skips unusable addresses and survives a failing one', () => {
+    const items = [item('Nube', '2026-12-24', { notify: ['x', 'a', 'b', 'gone'] })];
+    const { run, to } = start(shared(items, [
+      { id: 'x', name: 'Varios', email: 'uno@example.com,dos@example.com' }, ana, beto,
+    ]));
+    run.failing.add(ana.email);
+    run.api.revisar();
+    run.clock.now += HOUR;
+    run.api.revisar();
+    expect(to(beto.email)).toHaveLength(1);
+    expect(run.sent.filter((m) => m.to.includes('uno@'))).toHaveLength(0);
+    const reports = to('yo@example.com').filter((m) => m.subject.includes('no pude avisar'));
+    expect(reports).toHaveLength(1);
+    expect(reports[0].body).toContain('Ana');
+  });
+
+  it('gets nothing while the switch is off', () => {
+    const { run } = start(shared([item('Nube', '2026-12-24', { notify: ['a'] })], [ana], { emailAlerts: false }));
+    run.api.revisar();
+    expect(run.sent).toHaveLength(0);
+  });
+
+  it('forgets a removed person once the dates have passed', () => {
+    const { run, nextDay } = start(shared([item('Nube', '2026-12-24', { notify: ['a'] })]));
+    run.api.revisar();
+    nextDay('2026-12-25', shared([], []));
+    expect([...run.props.keys()].filter((k) => k.startsWith('p:'))).toEqual([]);
+  });
+
+  it('writes again to a corrected address', () => {
+    const value = shared([item('Nube', '2026-12-22', { notify: ['a'] })]);
+    const { run, files, to } = start(value);
+    run.api.revisar();
+    files[0] = copy(shared(value.items, [{ ...ana, email: 'ana.bien@example.com' }]));
+    run.clock.now += HOUR;
+    run.api.revisar();
+    expect(to('ana.bien@example.com')).toHaveLength(1);
+  });
+
+  it('retries a due-today mail that failed and reports it once a day', () => {
+    const { run, to } = start(shared([item('Nube', '2026-12-22', { notify: ['a'] })]));
+    run.failing.add(ana.email);
+    run.api.revisar();
+    run.clock.now += HOUR;
+    run.api.revisar();
+    run.failing.clear();
+    run.clock.now += HOUR;
+    run.api.revisar();
+    run.clock.now += HOUR;
+    run.api.revisar();
+    expect(to(ana.email)).toHaveLength(1);
+    expect(to('yo@example.com').filter((m) => m.subject.includes('no pude avisar'))).toHaveLength(1);
+  });
+
+  it('does not repeat after paying and undoing, or unmarking and marking', () => {
+    const marked = item('Nube', '2026-12-22', { notify: ['a'] });
+    const { run, files, to } = start(shared([marked]));
+    run.api.revisar();
+    for (const between of [{ ...marked, completed: true }, { ...marked, notify: [] }]) {
+      for (const state of [between, marked]) {
+        files[0] = copy(shared([state]));
+        run.clock.now += HOUR;
+        run.api.revisar();
+      }
+    }
+    expect(to(ana.email)).toHaveLength(1);
+  });
+
+  it('sends nothing it cannot record, so it cannot repeat every hour', () => {
+    const { run, to } = start(shared([item('Nube', '2026-12-24', { notify: ['a'] })]));
+    run.limits.property = 40;
+    run.api.revisar();
+    run.clock.now += HOUR;
+    run.api.revisar();
+    expect(to(ana.email)).toHaveLength(0);
+    expect(to('yo@example.com').filter((m) => m.subject.includes('no pude avisar'))).toHaveLength(1);
+  });
+
+  it('is still told when the mail to the owner fails', () => {
+    const { run, to } = start(shared([item('Nube', '2026-12-24', { notify: ['a'] })]));
+    run.failing.add('yo@example.com');
+    expect(() => run.api.revisar()).toThrow();
+    expect(to(ana.email)).toHaveLength(1);
+  });
+
+  it('is counted in the test mail', () => {
+    const { run } = start(shared([]));
+    run.api.activar();
+    expect(run.sent[0].body).toContain('Puede avisar a 2 personas.');
+    expect(run.sent).toHaveLength(1);
   });
 });

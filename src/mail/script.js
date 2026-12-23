@@ -1,9 +1,12 @@
 // Recordatorios: avisos por correo.
-// Solo LEE las copias de tu Drive y te envía un correo a tu propia cuenta.
+// Solo LEE las copias de tu Drive. Te envía un correo a ti y, a las personas que
+// marques en un recordatorio, solo lo suyo.
 // Para activarlo, elige "activar" arriba y pulsa "Ejecutar".
 
 var COPIA = /^recordatorios-\d{4}-\d{2}-\d{2}\.json$/;
 var DIA = 24 * 60 * 60 * 1000;
+// Commas and semicolons are excluded: MailApp would read them as several recipients.
+var CORREO = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
 
 function activar() {
   var copy = leerCopia();
@@ -21,6 +24,8 @@ function activar() {
   if (!copy.data.settings.emailAlerts) {
     body += '\n\nAtención: en la app, "Avisarme por correo" aún no está encendido o no se ha sincronizado.';
   }
+  var count = personas(copy.data).length;
+  body += '\n\nPuede avisar a ' + count + (count === 1 ? ' persona.' : ' personas.');
   enviar('Recordatorios: correo de prueba', body);
 }
 
@@ -37,11 +42,139 @@ function revisar() {
   }
   props.deleteProperty('fallaDesde');
   props.setProperty('encendido', copy.data.settings.emailAlerts ? 'si' : 'no');
-  if (decide(copy.data, now, props.getProperty('ultimoEnvio')) !== 'send') return;
+  var ownerError = null;
+  try {
+    if (decide(copy.data, now, props.getProperty('ultimoEnvio')) === 'send') {
+      var mail = buildMail(dueItems(copy.data, now.today), now.today, copy.date);
+      enviar(mail.subject, mail.body);
+      props.setProperty('ultimoEnvio', now.today);
+    }
+  } catch (error) {
+    ownerError = error;
+  }
+  if (copy.data.settings.emailAlerts && esHora(copy.data, now)) avisarPersonas(props, copy.data, now.today);
+  // Rethrown so Google still reports it, but only after the others were told.
+  if (ownerError) throw ownerError;
+}
 
-  var mail = buildMail(dueItems(copy.data, now.today), now.today, copy.date);
-  enviar(mail.subject, mail.body);
-  props.setProperty('ultimoEnvio', now.today);
+function personas(data) {
+  return (data.people || []).filter(function (p) { return p && CORREO.test(p.email); });
+}
+
+function avisarPersonas(props, data, today) {
+  var states = {};
+  props.getKeys().forEach(function (key) {
+    if (key.indexOf('p:') === 0) states[key.slice(2)] = JSON.parse(props.getProperty(key));
+  });
+  var result = peopleMails(data, today, states);
+  Object.keys(states).forEach(function (id) {
+    if (!result.states[id]) props.deleteProperty('p:' + id);
+  });
+
+  var failed = [];
+  var mailed = {};
+  result.mails.forEach(function (mail) {
+    var id = mail.person.id;
+    mailed[id] = true;
+    var state = result.states[id];
+    try {
+      // Recorded before sending: a mail that cannot be recorded would repeat every hour.
+      props.setProperty('p:' + id, JSON.stringify(state));
+      MailApp.sendEmail(mail.person.email, mail.subject, mail.body);
+    } catch (error) {
+      failed.push(mail.person.name + ' (' + mail.person.email + '): ' + error.message);
+      // Unrecorded again: due today is retried next hour, the rest tomorrow.
+      mail.items.forEach(function (item) { delete state.sent[item.id + '|' + item.dueDate]; });
+      try {
+        props.setProperty('p:' + id, JSON.stringify(state));
+      } catch (ignored) {
+        // It was never stored, so there is nothing to undo.
+      }
+    }
+  });
+  Object.keys(result.states).forEach(function (id) {
+    if (mailed[id]) return;
+    try {
+      props.setProperty('p:' + id, JSON.stringify(result.states[id]));
+    } catch (error) {
+      failed.push(error.message);
+    }
+  });
+
+  if (failed.length > 0 && props.getProperty('avisoEnvio') !== today) {
+    props.setProperty('avisoEnvio', today);
+    enviar('Recordatorios: no pude avisar a alguien', failed.join('\n'));
+  }
+}
+
+// What was sent is kept until its date passes, even if unmarked, paid or removed meanwhile,
+// so that undoing does not send it again.
+function peopleMails(data, today, states) {
+  var mails = [];
+  var next = {};
+  var people = {};
+  personas(data).forEach(function (p) { people[p.id] = p; });
+  var ids = Object.keys(states).concat(Object.keys(people).filter(function (id) { return !states[id]; }));
+
+  ids.forEach(function (id) {
+    var person = people[id];
+    var previous = states[id] || { day: null, sent: {} };
+    // A corrected address has received nothing yet.
+    if (person && previous.email && previous.email !== person.email) previous = { day: null, sent: {} };
+
+    var sent = {};
+    Object.keys(previous.sent).forEach(function (key) {
+      if (key.split('|')[1] >= today) sent[key] = previous.sent[key];
+    });
+    var day = previous.day;
+    var pending = [];
+    var urgent = false;
+    (person ? data.items : []).forEach(function (item) {
+      if ((item.notify || []).indexOf(id) === -1) return;
+      var key = item.id + '|' + item.dueDate;
+      var days = diasEntre(today, item.dueDate);
+      if (item.completed || days < 0 || days > item.leadDays) return;
+      var stage = days === 0 ? 'hoy' : 'aviso';
+      if (sent[key] === stage || sent[key] === 'hoy') return;
+      pending.push({ item: item, key: key, stage: stage });
+      if (stage === 'hoy') urgent = true;
+    });
+
+    // One mail a day, except for something due today that was marked after it went out.
+    if (pending.length > 0 && (day !== today || urgent)) {
+      var items = pending.map(function (p) { return p.item; });
+      pending.forEach(function (p) { sent[p.key] = p.stage; });
+      day = today;
+      var mail = personMail(person, items, today);
+      mails.push({ person: person, items: items, subject: mail.subject, body: mail.body });
+    }
+    if (person || Object.keys(sent).length > 0) {
+      next[id] = { email: person ? person.email : previous.email, day: day, sent: sent };
+    }
+  });
+  return { mails: mails, states: next };
+}
+
+function personMail(person, items, today) {
+  var sorted = ordenados(items);
+  var first = sorted[0];
+  var subject = sorted.length > 1
+    ? 'Recordatorio: ' + sorted.length + ' pagos por vencer'
+    : 'Recordatorio: ' + first.name +
+      (first.dueDate === today ? ' vence hoy' : ' vence el ' + fechaCorta(first.dueDate).slice(0, 5));
+  var lines = sorted.map(function (item) { return linea(item, today); });
+  return { subject: subject, body: 'Hola ' + person.name + ',\n\n' + lines.join('\n') };
+}
+
+function ordenados(items) {
+  return items.slice().sort(function (a, b) {
+    return a.dueDate.localeCompare(b.dueDate) || a.name.localeCompare(b.name);
+  });
+}
+
+function linea(item, today) {
+  var amount = typeof item.amount === 'number' ? ' · ' + item.amount + ' ' + (item.currency || '') : '';
+  return '- ' + item.name + ': ' + cuando(diasEntre(today, item.dueDate)) + ' (' + fechaCorta(item.dueDate) + ')' + amount;
 }
 
 function avisarSinCopia(props, today, error) {
@@ -128,13 +261,8 @@ function cuando(days) {
 }
 
 function buildMail(items, today, copyDate) {
-  var sorted = items.slice().sort(function (a, b) {
-    return a.dueDate.localeCompare(b.dueDate) || a.name.localeCompare(b.name);
-  });
-  var lines = sorted.map(function (item) {
-    var amount = typeof item.amount === 'number' ? ' · ' + item.amount + ' ' + (item.currency || '') : '';
-    return '- ' + item.name + ': ' + cuando(diasEntre(today, item.dueDate)) + ' (' + fechaCorta(item.dueDate) + ')' + amount;
-  });
+  var sorted = ordenados(items);
+  var lines = sorted.map(function (item) { return linea(item, today); });
   return {
     subject: 'Recordatorios: ' + sorted.length + ' por atender',
     body: lines.join('\n') + '\n\nDatos de tu copia del ' + fechaCorta(copyDate) + '.'
@@ -143,9 +271,12 @@ function buildMail(items, today, copyDate) {
 
 function decide(data, now, lastSent) {
   if (!data.settings.emailAlerts) return 'off';
+  if (!esHora(data, now) || lastSent === now.today) return 'wait';
+  return dueItems(data, now.today).length > 0 ? 'send' : 'nothing';
+}
+
+function esHora(data, now) {
   var parts = String(data.settings.dailyTime || '09:00').split(':');
   // The hourly run has no fixed minute: after 23:00 there might be no run left in the day.
-  var due = Math.min(Number(parts[0]) * 60 + Number(parts[1]), 23 * 60);
-  if (now.minutes < due || lastSent === now.today) return 'wait';
-  return dueItems(data, now.today).length > 0 ? 'send' : 'nothing';
+  return now.minutes >= Math.min(Number(parts[0]) * 60 + Number(parts[1]), 23 * 60);
 }

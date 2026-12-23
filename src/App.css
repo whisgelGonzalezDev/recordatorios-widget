@@ -785,3 +785,12 @@ summary:focus-visible {
 .email-steps .guide-actions { margin-top: 8px; }
 .email-help { margin: 0; padding-left: 18px; }
 .email-script { margin-top: 8px; font-family: ui-monospace, Consolas, monospace; font-size: 11px; }
+
+.people { display: flex; flex-direction: column; gap: 8px; }
+.people-row { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.people-row span { flex: 1; min-width: 0; }
+.people-form { display: flex; flex-direction: column; gap: 8px; }
+.notify { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; }
+.notify legend { padding: 0 4px; font-size: 12px; color: var(--text-muted); }
+.notify label { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.notify input { width: auto; margin: 0; }

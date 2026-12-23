@@ -275,6 +275,7 @@ function App() {
             key={editing?.id ?? 'new'}
             initialItem={editing}
             categories={data.categories}
+            people={data.people}
             defaultCurrency={data.settings.defaultCurrency}
             defaultLeadDays={data.settings.defaultLeadDays}
             today={today}

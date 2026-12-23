@@ -1,7 +1,7 @@
 import { APP_RELEASE, INTRO_SLIDES, RELEASES, type Slide, type Step, type StepId } from './releases';
 import type { AppData, Onboarding } from './types';
 
-const STEP_ORDER: StepId[] = ['create', 'test', 'import', 'category', 'autostart', 'backup', 'email'];
+const STEP_ORDER: StepId[] = ['create', 'test', 'import', 'category', 'autostart', 'backup', 'email', 'people'];
 
 export function compareReleases(a: string, b: string): number {
   const left = a.split('.').map(Number);
