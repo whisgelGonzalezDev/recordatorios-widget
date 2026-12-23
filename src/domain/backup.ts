@@ -13,6 +13,7 @@ export function backupContent(data: AppData): string {
   return JSON.stringify({
     items: data.items,
     categories: data.categories,
+    people: data.people,
     settings: { defaultCurrency, dailyTime, defaultLeadDays, theme, emailAlerts },
   });
 }
@@ -50,6 +51,8 @@ export function restoreData(current: AppData, incoming: AppData): AppData {
   const { autostart, backupDir, lastBackupDate, emailAlerts } = current.settings;
   return {
     ...incoming,
+    // A copy made before there were people must not erase the current ones.
+    people: incoming.people.length > 0 ? incoming.people : current.people,
     settings: { ...incoming.settings, autostart, backupDir, lastBackupDate, emailAlerts },
     lastPaid: null,
     lastDailyDate: current.lastDailyDate,

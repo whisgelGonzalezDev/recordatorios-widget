@@ -11,6 +11,7 @@ export function emptyData(): AppData {
     version: 2,
     items: [],
     categories: defaultCategories(),
+    people: [],
     settings: {
       defaultCurrency: 'USD',
       autostart: true,

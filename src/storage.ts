@@ -1,6 +1,6 @@
 import { defaultCategories, ensureCategory } from './domain/categories';
 import { emptyData } from './domain/items';
-import type { AppData, Item, Settings } from './domain/types';
+import type { AppData, Item, Person, Settings } from './domain/types';
 
 export class DataError extends Error {
   constructor(message: string) {
@@ -54,7 +54,15 @@ export function parseData(raw: string | null): AppData {
   }
 
   const data = parsed as unknown as AppData;
-  return { ...data, settings: fillSettings(parsed.settings) };
+  return { ...data, people: validPeople(parsed.people), settings: fillSettings(parsed.settings) };
+}
+
+function validPeople(raw: unknown): Person[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(
+    (p): p is Person =>
+      isRecord(p) && typeof p.id === 'string' && typeof p.name === 'string' && typeof p.email === 'string',
+  );
 }
 
 function fillSettings(raw: Record<string, unknown>): Settings {
@@ -87,6 +95,7 @@ function migrateV1(old: Record<string, unknown>): AppData {
     version: 2,
     items,
     categories,
+    people: [],
     settings: fillSettings(old.settings as Record<string, unknown>),
     lastPaid,
     lastDailyDate: (old.lastDailyDate as string | null | undefined) ?? null,
