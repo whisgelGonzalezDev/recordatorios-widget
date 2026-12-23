@@ -111,6 +111,17 @@ export const RELEASES: Release[] = [
       { id: 'people', title: 'Avisa a otras personas', hint: 'Agrégalas en Ajustes, Correo' },
     ],
   },
+  {
+    version: '0.5.1',
+    slides: [
+      {
+        icon: 'mail',
+        title: 'Avisos al momento',
+        body: 'Activar el programa ya avisa a quien marcaste. Si usas el correo, pega el programa nuevo desde Ajustes.',
+      },
+    ],
+    steps: [],
+  },
 ];
 
 export const APP_RELEASE = RELEASES[RELEASES.length - 1].version;
