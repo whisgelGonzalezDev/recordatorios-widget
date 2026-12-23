@@ -1,9 +1,44 @@
-use std::io;
+use std::fs;
+use std::io::{self, Write};
 use std::path::Path;
 
-#[allow(unused_variables)]
+/// Writes one dated copy and drops the oldest beyond `keep`. The folder belongs to the user, so it
+/// is never created here and only files named like our copies are ever removed.
 pub fn write_backup(dir: &Path, name: &str, json: &str, keep: usize) -> io::Result<()> {
-    todo!()
+    if !dir.is_dir() {
+        return Err(io::Error::new(io::ErrorKind::NotFound, "la carpeta no existe"));
+    }
+    let partial = dir.join(format!("{name}.tmp"));
+    let mut file = fs::File::create(&partial)?;
+    file.write_all(json.as_bytes())?;
+    file.sync_all()?;
+    drop(file);
+    fs::rename(&partial, dir.join(name))?;
+
+    let mut copies: Vec<String> = fs::read_dir(dir)?
+        .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+        .filter(|file| is_copy_name(file))
+        .collect();
+    // ISO dates sort chronologically as text.
+    copies.sort_by(|a, b| b.cmp(a));
+    for old in copies.iter().skip(keep) {
+        fs::remove_file(dir.join(old))?;
+    }
+    Ok(())
+}
+
+fn is_copy_name(name: &str) -> bool {
+    let Some(date) = name
+        .strip_prefix("recordatorios-")
+        .and_then(|rest| rest.strip_suffix(".json"))
+    else {
+        return false;
+    };
+    date.len() == 10
+        && date.bytes().enumerate().all(|(i, b)| match i {
+            4 | 7 => b == b'-',
+            _ => b.is_ascii_digit(),
+        })
 }
 
 #[cfg(test)]

@@ -142,9 +142,12 @@ function parseAmount(
   return { value: result.amount };
 }
 
-function parseLeadDays(value: RawCellValue | undefined): { value?: number; error?: string } {
+function parseLeadDays(
+  value: RawCellValue | undefined,
+  fallback: number,
+): { value?: number; error?: string } {
   if (value === null || value === undefined) {
-    return { value: 3 };
+    return { value: fallback };
   }
 
   if (typeof value === 'number') {
@@ -164,7 +167,7 @@ function parseLeadDays(value: RawCellValue | undefined): { value?: number; error
 
   const trimmed = value.trim();
   if (trimmed === '') {
-    return { value: 3 };
+    return { value: fallback };
   }
 
   if (!/^\d+$/.test(trimmed)) {
@@ -232,7 +235,7 @@ export function parseRows(rows: RawRow[], data: AppData): ParseRowsResult {
       reasons.push(amount.error);
     }
 
-    const leadDays = parseLeadDays(entry.cells['Avisar antes']);
+    const leadDays = parseLeadDays(entry.cells['Avisar antes'], data.settings.defaultLeadDays);
     if (leadDays.error !== undefined) {
       reasons.push(leadDays.error);
     }

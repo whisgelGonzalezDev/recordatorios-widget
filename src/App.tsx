@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, FileSpreadsheet, Plus, Settings as SettingsIcon, Shapes } from 'lucide-react';
 import { sendNotification } from '@tauri-apps/plugin-notification';
-import type { FormEvent } from 'react';
 import {
   disable as disableAutostart,
   enable as enableAutostart,
@@ -28,6 +27,9 @@ import { NotificationsOff, TestResult, type TestState } from './ui/NotificationG
 import { useNotificationsBlocked } from './useNotificationsBlocked';
 import { completeStep, dismissChecklist, markSeen, pendingSlides, restartTour, visibleSteps } from './domain/onboarding';
 import type { StepId } from './domain/releases';
+import { SettingsScreen } from './ui/SettingsScreen';
+import { useAutoBackup } from './useAutoBackup';
+import { useTheme } from './useTheme';
 import './App.css';
 
 function App() {
@@ -35,7 +37,6 @@ function App() {
   const [today, setToday] = useState(() => todayISO(new Date()));
   const [editing, setEditing] = useState<Item | null | undefined>(undefined);
   const [view, setView] = useState<'home' | 'import' | 'categories' | 'settings'>('home');
-  const [currencyDraft, setCurrencyDraft] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
   const [filter, setFilter] = useState<string | null>(null);
 
@@ -46,6 +47,8 @@ function App() {
   }, [notice]);
 
   useScheduler(data, apply);
+  const { error: backupError } = useAutoBackup(data, apply);
+  useTheme(data?.settings.theme);
   const { blocked, refresh, openSettings: openNotificationSettings } = useNotificationsBlocked();
   const [testState, setTestState] = useState<TestState>(null);
 
@@ -125,7 +128,6 @@ function App() {
     );
   }
 
-  const current = data;
   const finishStep = (id: StepId) => apply((d) => completeStep(d, id));
 
   function goHome() {
@@ -135,7 +137,6 @@ function App() {
   }
 
   function openSettings() {
-    setCurrencyDraft(current.settings.defaultCurrency);
     setNotice(null);
     setView('settings');
   }
@@ -148,18 +149,6 @@ function App() {
       apply((d) => updateItem(d, targetId, draft));
     }
     goHome();
-  }
-
-  function handleSaveCurrency(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const nextCurrency = currencyDraft.trim().toUpperCase();
-    if (nextCurrency === '') return;
-    apply((d) => ({ ...d, settings: { ...d.settings, defaultCurrency: nextCurrency } }));
-    setNotice('Moneda guardada.');
-  }
-
-  function handleToggleAutostart(enabled: boolean) {
-    apply((d) => ({ ...d, settings: { ...d.settings, autostart: enabled } }));
   }
 
   function handleImport(drafts: Draft[]) {
@@ -197,7 +186,7 @@ function App() {
     else if (id === 'test') void sendTestNotification();
     else {
       openSettings();
-      finishStep('autostart');
+      if (id === 'autostart') finishStep('autostart');
     }
   }
 
@@ -252,6 +241,11 @@ function App() {
       {error !== null && <div className="banner banner-error" role="alert">{error}</div>}
       {notice !== null && <div className="banner banner-undo" role="status">{notice}</div>}
 
+      {isHome && backupError !== null && (
+        <button type="button" className="hidden-warning" onClick={openSettings}>
+          La copia automática falló. Toca aquí para revisarla.
+        </button>
+      )}
       {isHome && blocked && testState === null && (
         <NotificationsOff onOpenSettings={openNotificationSettings} />
       )}
@@ -282,6 +276,7 @@ function App() {
             initialItem={editing}
             categories={data.categories}
             defaultCurrency={data.settings.defaultCurrency}
+            defaultLeadDays={data.settings.defaultLeadDays}
             today={today}
             onSave={handleSaveItem}
             onCancel={goHome}
@@ -304,23 +299,16 @@ function App() {
             onClose={goHome}
           />
         ) : view === 'settings' ? (
-          <div className="panel">
-            <form className="field" onSubmit={handleSaveCurrency}>
-              <label htmlFor="default-currency">Moneda por defecto</label>
-              <div className="settings-row">
-                <input id="default-currency" maxLength={10} value={currencyDraft} onChange={(e) => setCurrencyDraft(e.currentTarget.value)} />
-                <button type="submit" className="btn btn-primary">Guardar</button>
-              </div>
-            </form>
-            <label className="settings-checkbox">
-              <input type="checkbox" checked={data.settings.autostart} onChange={(e) => handleToggleAutostart(e.currentTarget.checked)} />
-              <span>Iniciar con Windows</span>
-            </label>
-            <button type="button" className="btn" onClick={() => void sendTestNotification()}>Probar aviso</button>
-            <button type="button" className="btn" onClick={() => { goHome(); apply(restartTour); }}>
-              Ver el recorrido de nuevo
-            </button>
-          </div>
+          <SettingsScreen
+            data={data}
+            onChange={apply}
+            onTestNotification={() => void sendTestNotification()}
+            onRestartTour={() => {
+              goHome();
+              apply(restartTour);
+            }}
+            backupError={backupError}
+          />
         ) : data.items.length === 0 ? (
           checklist ?? (
             <div className="empty-hero">

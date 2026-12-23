@@ -55,6 +55,24 @@ fn open_notification_settings() -> Result<(), String> {
 }
 
 #[tauri::command]
+fn write_backup(dir: String, name: String, json: String, keep: usize) -> Result<(), String> {
+    backups::write_backup(std::path::Path::new(&dir), &name, &json, keep)
+        .map_err(|err| err.to_string())
+}
+
+#[tauri::command]
+fn read_backup(path: String) -> Result<String, String> {
+    std::fs::read_to_string(path).map_err(|err| err.to_string())
+}
+
+#[tauri::command]
+fn save_before_restore(app: tauri::AppHandle, json: String) -> Result<(), String> {
+    let dir = resolve_data_dir(&app)?;
+    std::fs::create_dir_all(&dir).map_err(|err| err.to_string())?;
+    std::fs::write(dir.join("data.antes-de-restaurar.json"), json).map_err(|err| err.to_string())
+}
+
+#[tauri::command]
 fn write_file(path: String, bytes: Vec<u8>) -> Result<(), String> {
     std::fs::write(&path, bytes).map_err(|err| err.to_string())
 }
@@ -98,6 +116,9 @@ pub fn run() {
             write_file,
             report_load_error,
             notifications_blocked,
+            write_backup,
+            read_backup,
+            save_before_restore,
             open_notification_settings
         ])
         .run(tauri::generate_context!())

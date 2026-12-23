@@ -17,9 +17,16 @@ export interface Item {
 
 export type Draft = Omit<Item, 'id' | 'anchorDay' | 'completed' | 'pendingAnnounce'>;
 
+export type Theme = 'system' | 'light' | 'dark';
+
 export interface Settings {
   defaultCurrency: string;
   autostart: boolean;
+  dailyTime: string;
+  defaultLeadDays: number;
+  theme: Theme;
+  backupDir: string | null;
+  lastBackupDate: string | null;
 }
 
 export type CategoryColor =

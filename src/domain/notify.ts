@@ -1,7 +1,6 @@
 import { daysBetween, status, todayISO } from './dates';
 import type { AppData, Item } from './types';
 
-const DAILY_HOUR = 9;
 const MAX_BODY_LINES = 4;
 
 export interface NotificationMessage {
@@ -61,7 +60,9 @@ export function hasUrgent(data: AppData, today: string): boolean {
 export function planNotification(data: AppData, now: Date): NotificationPlan {
   const today = todayISO(now);
   const hasPending = data.items.some((item) => item.pendingAnnounce);
-  const dailyEligible = now.getHours() >= DAILY_HOUR && data.lastDailyDate !== today;
+  const [hour, minute] = data.settings.dailyTime.split(':').map(Number);
+  const dailyEligible =
+    now.getHours() * 60 + now.getMinutes() >= hour * 60 + minute && data.lastDailyDate !== today;
 
   const alertItems = data.items.filter((item) => isInAlert(item, today));
   const sendDaily = dailyEligible && alertItems.length > 0;

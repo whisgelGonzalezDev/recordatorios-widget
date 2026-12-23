@@ -8,6 +8,7 @@ import { findCategory } from '../domain/categories';
 interface ItemFormProps {
   initialItem: Item | null;
   categories: Category[];
+  defaultLeadDays: number;
   defaultCurrency: string;
   today: string;
   onSave: (draft: Draft) => void;
@@ -18,6 +19,7 @@ interface ItemFormProps {
 export function ItemForm({
   initialItem,
   categories,
+  defaultLeadDays,
   defaultCurrency,
   today,
   onSave,
@@ -37,7 +39,7 @@ export function ItemForm({
   );
   const [currency, setCurrency] = useState(initialItem?.currency ?? '');
   const [leadDays, setLeadDays] = useState(
-    initialItem !== null ? String(initialItem.leadDays) : '3',
+    initialItem !== null ? String(initialItem.leadDays) : String(defaultLeadDays),
   );
   const [notes, setNotes] = useState(initialItem?.notes ?? '');
   const [validationError, setValidationError] = useState<string | null>(null);

@@ -14,6 +14,11 @@ export function emptyData(): AppData {
     settings: {
       defaultCurrency: 'USD',
       autostart: true,
+      dailyTime: '09:00',
+      defaultLeadDays: 3,
+      theme: 'system',
+      backupDir: null,
+      lastBackupDate: null,
     },
     lastPaid: null,
     lastDailyDate: null,
