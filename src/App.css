@@ -784,3 +784,4 @@ summary:focus-visible {
 .email-steps ol { margin: 8px 0; padding-left: 18px; font-size: 13px; }
 .email-steps .guide-actions { margin-top: 8px; }
 .email-help { margin: 0; padding-left: 18px; }
+.email-script { margin-top: 8px; font-family: ui-monospace, Consolas, monospace; font-size: 11px; }

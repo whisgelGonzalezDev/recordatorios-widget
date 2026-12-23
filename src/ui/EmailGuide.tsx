@@ -14,6 +14,7 @@ export function EmailGuide({ data, onChange, onChooseFolder }: Props) {
   const { emailAlerts, backupDir, lastBackupDate } = data.settings;
   const [note, setNote] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  const [manual, setManual] = useState(false);
   const confirmed = data.onboarding.doneSteps.includes('email');
 
   const setEnabled = (value: boolean) =>
@@ -22,9 +23,12 @@ export function EmailGuide({ data, onChange, onChooseFolder }: Props) {
   async function copyScript() {
     try {
       await navigator.clipboard.writeText(script);
+      setManual(false);
       setNote('Programa copiado. Ahora abre Google y pégalo.');
     } catch {
-      setNote('No se pudo copiar. Inténtalo otra vez.');
+      // Without clipboard access the person can still copy it by hand.
+      setManual(true);
+      setNote('Haz clic en el cuadro de abajo y pulsa Ctrl + C.');
     }
   }
 
@@ -81,6 +85,16 @@ export function EmailGuide({ data, onChange, onChooseFolder }: Props) {
               <button type="button" className="btn" onClick={openGoogle}>Abrir Google</button>
             </div>
             {note !== null && <p className="settings-help" role="status">{note}</p>}
+            {manual && (
+              <textarea
+                className="email-script"
+                readOnly
+                rows={4}
+                aria-label="Programa"
+                value={script}
+                onFocus={(e) => e.currentTarget.select()}
+              />
+            )}
           </details>
 
           {!confirmed && (
