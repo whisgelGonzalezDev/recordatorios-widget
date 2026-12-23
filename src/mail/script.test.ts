@@ -1,0 +1,199 @@
+import { describe, expect, it, vi } from 'vitest';
+import source from './script.js?raw';
+import { status } from '../domain/dates';
+import type { Item } from '../domain/types';
+
+const HOUR = 60 * 60 * 1000;
+
+interface FakeFile {
+  name: string;
+  updated: number;
+  content: string;
+}
+
+function load(files: FakeFile[] = [], clock = { now: Date.parse('2026-12-22T12:00:00Z') }) {
+  const sent: { to: string; subject: string; body: string }[] = [];
+  const props = new Map<string, string>();
+  const triggers: string[] = [];
+  const searches: string[] = [];
+  // Only read methods exist on the Drive doubles, so any write attempt would throw.
+  const services = {
+    DriveApp: {
+      searchFiles: (query: string) => {
+        searches.push(query);
+        let i = 0;
+        return {
+          hasNext: () => i < files.length,
+          next: () => {
+            const file = files[i++];
+            return {
+              getName: () => file.name,
+              getLastUpdated: () => new Date(file.updated),
+              getBlob: () => ({ getDataAsString: () => file.content }),
+            };
+          },
+        };
+      },
+    },
+    MailApp: { sendEmail: (to: string, subject: string, body: string) => sent.push({ to, subject, body }) },
+    PropertiesService: {
+      getUserProperties: () => ({
+        getProperty: (k: string) => props.get(k) ?? null,
+        setProperty: (k: string, v: string) => props.set(k, v),
+        deleteProperty: (k: string) => props.delete(k),
+      }),
+    },
+    ScriptApp: {
+      getProjectTriggers: () => triggers.map((name) => ({ getHandlerFunction: () => name, name })),
+      deleteTrigger: (t: { name: string }) => triggers.splice(triggers.indexOf(t.name), 1),
+      newTrigger: (name: string) => ({
+        timeBased: () => ({ everyHours: () => ({ create: () => triggers.push(name) }) }),
+      }),
+    },
+    Session: {
+      getScriptTimeZone: () => 'America/Caracas',
+      getEffectiveUser: () => ({ getEmail: () => 'yo@example.com' }),
+    },
+    Utilities: {
+      // Caracas is UTC-4 all year.
+      formatDate: (date: Date, _zone: string, format: string) => {
+        const iso = new Date(date.getTime() - 4 * HOUR).toISOString();
+        if (format === 'yyyy-MM-dd') return iso.slice(0, 10);
+        if (format === 'H') return String(Number(iso.slice(11, 13)));
+        return String(Number(iso.slice(14, 16)));
+      },
+    },
+  };
+  const FakeDate = class extends Date {
+    constructor(value?: number | string) {
+      super(value ?? clock.now);
+    }
+    static now() {
+      return clock.now;
+    }
+  };
+  const api = new Function(
+    ...Object.keys(services),
+    'Date',
+    `${source}\nreturn { pickLatest, dueItems, buildMail, decide, activar, revisar };`,
+  )(...Object.values(services), FakeDate);
+  return { api, sent, props, triggers, searches, clock };
+}
+
+const item = (id: string, dueDate: string, extra: Partial<Item> = {}): Item => ({
+  id, name: id, category: 'Pago', dueDate, anchorDay: 1, repeat: 'none', leadDays: 3,
+  notes: '', completed: false, pendingAnnounce: false, ...extra,
+});
+
+const data = (items: Item[], settings: object = {}) => ({
+  items,
+  settings: { defaultCurrency: 'USD', dailyTime: '09:00', emailAlerts: true, ...settings },
+});
+
+const copy = (value: object, name = 'recordatorios-2026-12-22.json', updated = 1): FakeFile => ({
+  name, updated, content: JSON.stringify(value),
+});
+
+const today = '2026-12-22';
+
+describe('what goes in the mail', () => {
+  it('uses the same rule as the app', () => {
+    const items = [
+      item('vencido', '2026-12-01'),
+      item('hoy', today),
+      item('pronto', '2026-12-25'),
+      item('lejos', '2026-12-26'),
+      item('pagado', today, { completed: true }),
+    ];
+    const expected = items.filter((i) => ['overdue', 'today', 'alert'].includes(status(i, today)));
+    expect(load().api.dueItems(data(items), today).map((i: Item) => i.id)).toEqual(expected.map((i) => i.id));
+  });
+
+  it('builds a subject and an ordered body', () => {
+    const mail = load().api.buildMail(
+      [item('Luz', '2026-12-24', { amount: 20 }), item('Banco', '2026-12-20')],
+      today,
+      today,
+    );
+    expect(mail.subject).toBe('Recordatorios: 2 por atender');
+    expect(mail.body.indexOf('Banco')).toBeLessThan(mail.body.indexOf('Luz'));
+    expect(mail.body).toContain('venció hace 2 días');
+    expect(mail.body).toContain('vence en 2 días');
+    expect(mail.body).toContain('20');
+    expect(mail.body).toContain('22/12/2026');
+  });
+
+  it('picks the newest copy and ignores other files', () => {
+    const picked = load().api.pickLatest([
+      { name: 'recordatorios-2026-12-20.json', updated: 9 },
+      { name: 'recordatorios-2026-12-21.json', updated: 1 },
+      { name: 'recordatorios-2026-12-21.json', updated: 5 },
+      { name: 'mi-copia-recordatorios-2026-12-30.json', updated: 99 },
+      { name: 'anterior-1-recordatorios-2026-12-30.json', updated: 99 },
+    ]);
+    expect(picked).toEqual({ name: 'recordatorios-2026-12-21.json', updated: 5 });
+  });
+
+  it('decides by switch, hour, previous mail and pending items', () => {
+    const { decide } = load().api;
+    const due = data([item('a', today)]);
+    const at = (minutes: number) => ({ today, minutes });
+    expect(decide(data([item('a', today)], { emailAlerts: false }), at(600), null)).toBe('off');
+    expect(decide(due, at(539), null)).toBe('wait');
+    expect(decide(due, at(540), null)).toBe('send');
+    expect(decide(due, at(600), today)).toBe('wait');
+    expect(decide(data([]), at(600), null)).toBe('nothing');
+  });
+});
+
+describe('hourly run', () => {
+  it('sends once a day to the own address and only searches own files', () => {
+    const run = load([copy(data([item('Luz', today)]))]);
+    run.api.revisar();
+    run.clock.now += HOUR;
+    run.api.revisar();
+    expect(run.sent).toHaveLength(1);
+    expect(run.sent[0].to).toBe('yo@example.com');
+    expect(run.searches[0]).toContain("'me' in owners");
+    expect(run.searches[0]).toContain('trashed = false');
+  });
+
+  it('uses the day of the script time zone', () => {
+    // 02:00 UTC is still the 22nd in Caracas, after the daily hour.
+    const run = load([copy(data([item('Luz', today)]))], { now: Date.parse('2026-12-23T02:00:00Z') });
+    run.api.revisar();
+    expect(run.sent[0].body).toContain('vence hoy');
+  });
+
+  it('reports an unreadable copy only after a day, once a day', () => {
+    const run = load([{ name: 'recordatorios-2026-12-22.json', updated: 1, content: '{"items":[' }]);
+    run.api.revisar();
+    run.clock.now += 23 * HOUR;
+    run.api.revisar();
+    expect(run.sent).toHaveLength(0);
+    run.clock.now += 2 * HOUR;
+    run.api.revisar();
+    run.clock.now += HOUR;
+    run.api.revisar();
+    expect(run.sent).toHaveLength(1);
+    expect(run.sent[0].subject).toContain('no pude leer');
+  });
+});
+
+describe('activation', () => {
+  it('creates a single hourly trigger and sends a test mail', () => {
+    const run = load([copy(data([item('Luz', today)]))]);
+    run.api.activar();
+    run.api.activar();
+    expect(run.triggers).toEqual(['revisar']);
+    expect(run.sent).toHaveLength(2);
+    expect(run.sent[0].subject).toContain('prueba');
+  });
+
+  it('fails with the reason when there is no copy', () => {
+    const run = load([]);
+    expect(() => run.api.activar()).toThrow(/copia/);
+    expect(run.sent).toHaveLength(0);
+    expect(run.triggers).toEqual([]);
+  });
+});
