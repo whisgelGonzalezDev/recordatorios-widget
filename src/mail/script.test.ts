@@ -17,6 +17,7 @@ function load(files: FakeFile[] = [], clock = { now: Date.parse('2026-12-22T12:0
   const triggers: string[] = [];
   const searches: string[] = [];
   const failing = new Set<string>();
+  const limits = { property: Number.POSITIVE_INFINITY };
   // Only read methods exist on the Drive doubles, so any write attempt would throw.
   const services = {
     DriveApp: {
@@ -45,7 +46,10 @@ function load(files: FakeFile[] = [], clock = { now: Date.parse('2026-12-22T12:0
     PropertiesService: {
       getUserProperties: () => ({
         getProperty: (k: string) => props.get(k) ?? null,
-        setProperty: (k: string, v: string) => props.set(k, v),
+        setProperty: (k: string, v: string) => {
+          if (v.length > limits.property) throw new Error('Propiedad demasiado grande');
+          props.set(k, v);
+        },
         deleteProperty: (k: string) => props.delete(k),
         getKeys: () => [...props.keys()],
       }),
@@ -84,7 +88,7 @@ function load(files: FakeFile[] = [], clock = { now: Date.parse('2026-12-22T12:0
     'Date',
     `${source}\nreturn { pickLatest, dueItems, buildMail, decide, activar, revisar };`,
   )(...Object.values(services), FakeDate);
-  return { api, sent, props, triggers, searches, clock, failing };
+  return { api, sent, props, triggers, searches, clock, failing, limits };
 }
 
 const item = (id: string, dueDate: string, extra: Partial<Item> = {}): Item => ({
@@ -355,12 +359,67 @@ describe('other people', () => {
     expect(run.sent).toHaveLength(0);
   });
 
-  it('forgets a removed person', () => {
-    const { run, files } = start(shared([item('Nube', '2026-12-24', { notify: ['a'] })]));
+  it('forgets a removed person once the dates have passed', () => {
+    const { run, nextDay } = start(shared([item('Nube', '2026-12-24', { notify: ['a'] })]));
     run.api.revisar();
-    files[0] = copy(shared([], []));
-    run.api.revisar();
+    nextDay('2026-12-25', shared([], []));
     expect([...run.props.keys()].filter((k) => k.startsWith('p:'))).toEqual([]);
+  });
+
+  it('writes again to a corrected address', () => {
+    const value = shared([item('Nube', '2026-12-22', { notify: ['a'] })]);
+    const { run, files, to } = start(value);
+    run.api.revisar();
+    files[0] = copy(shared(value.items, [{ ...ana, email: 'ana.bien@example.com' }]));
+    run.clock.now += HOUR;
+    run.api.revisar();
+    expect(to('ana.bien@example.com')).toHaveLength(1);
+  });
+
+  it('retries a due-today mail that failed and reports it once a day', () => {
+    const { run, to } = start(shared([item('Nube', '2026-12-22', { notify: ['a'] })]));
+    run.failing.add(ana.email);
+    run.api.revisar();
+    run.clock.now += HOUR;
+    run.api.revisar();
+    run.failing.clear();
+    run.clock.now += HOUR;
+    run.api.revisar();
+    run.clock.now += HOUR;
+    run.api.revisar();
+    expect(to(ana.email)).toHaveLength(1);
+    expect(to('yo@example.com').filter((m) => m.subject.includes('no pude avisar'))).toHaveLength(1);
+  });
+
+  it('does not repeat after paying and undoing, or unmarking and marking', () => {
+    const marked = item('Nube', '2026-12-22', { notify: ['a'] });
+    const { run, files, to } = start(shared([marked]));
+    run.api.revisar();
+    for (const between of [{ ...marked, completed: true }, { ...marked, notify: [] }]) {
+      for (const state of [between, marked]) {
+        files[0] = copy(shared([state]));
+        run.clock.now += HOUR;
+        run.api.revisar();
+      }
+    }
+    expect(to(ana.email)).toHaveLength(1);
+  });
+
+  it('sends nothing it cannot record, so it cannot repeat every hour', () => {
+    const { run, to } = start(shared([item('Nube', '2026-12-24', { notify: ['a'] })]));
+    run.limits.property = 40;
+    run.api.revisar();
+    run.clock.now += HOUR;
+    run.api.revisar();
+    expect(to(ana.email)).toHaveLength(0);
+    expect(to('yo@example.com').filter((m) => m.subject.includes('no pude avisar'))).toHaveLength(1);
+  });
+
+  it('is still told when the mail to the owner fails', () => {
+    const { run, to } = start(shared([item('Nube', '2026-12-24', { notify: ['a'] })]));
+    run.failing.add('yo@example.com');
+    expect(() => run.api.revisar()).toThrow();
+    expect(to(ana.email)).toHaveLength(1);
   });
 
   it('is counted in the test mail', () => {

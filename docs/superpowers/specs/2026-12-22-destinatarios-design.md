@@ -24,7 +24,8 @@ Que quien usa o paga algo reciba un correo cuando está por vencer, sin ver el r
 ## Datos y programa
 - Las personas y las marcas van en los datos de la app y en la copia de Drive.
 - Restaurar una copia sin personas conserva las actuales.
-- El programa recuerda qué envió por persona, recordatorio y fecha; una fecha nueva vuelve a avisar. Borra lo que ya no existe.
+- El programa recuerda qué envió por persona, recordatorio y fecha; una fecha nueva vuelve a avisar. Lo recuerda hasta que pasa esa fecha, aunque se desmarque, para no repetir.
+- Corregir el correo de una persona le vuelve a enviar lo pendiente. Un envío del día que falla se reintenta cada hora.
 - Una dirección que falla no detiene las demás y se le informa al dueño.
 - Actualización: pegar el programa nuevo en el mismo proyecto y ejecutar `activar`. El correo de prueba (solo al dueño) dice a cuántas personas puede avisar; así se confirma que quedó actualizado. La app lo pide con un paso nuevo del recorrido.
 

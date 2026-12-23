@@ -42,12 +42,19 @@ function revisar() {
   }
   props.deleteProperty('fallaDesde');
   props.setProperty('encendido', copy.data.settings.emailAlerts ? 'si' : 'no');
-  if (decide(copy.data, now, props.getProperty('ultimoEnvio')) === 'send') {
-    var mail = buildMail(dueItems(copy.data, now.today), now.today, copy.date);
-    enviar(mail.subject, mail.body);
-    props.setProperty('ultimoEnvio', now.today);
+  var ownerError = null;
+  try {
+    if (decide(copy.data, now, props.getProperty('ultimoEnvio')) === 'send') {
+      var mail = buildMail(dueItems(copy.data, now.today), now.today, copy.date);
+      enviar(mail.subject, mail.body);
+      props.setProperty('ultimoEnvio', now.today);
+    }
+  } catch (error) {
+    ownerError = error;
   }
   if (copy.data.settings.emailAlerts && esHora(copy.data, now)) avisarPersonas(props, copy.data, now.today);
+  // Rethrown so Google still reports it, but only after the others were told.
+  if (ownerError) throw ownerError;
 }
 
 function personas(data) {
@@ -60,44 +67,71 @@ function avisarPersonas(props, data, today) {
     if (key.indexOf('p:') === 0) states[key.slice(2)] = JSON.parse(props.getProperty(key));
   });
   var result = peopleMails(data, today, states);
-  var failed = [];
-  result.mails.forEach(function (mail) {
-    try {
-      MailApp.sendEmail(mail.person.email, mail.subject, mail.body);
-    } catch (error) {
-      failed.push(mail.person.name + ' (' + mail.person.email + '): ' + error.message);
-      // Only today's items stay marked: the rest are tried again tomorrow, not every hour.
-      var sent = result.states[mail.person.id].sent;
-      mail.items.forEach(function (item) {
-        var key = item.id + '|' + item.dueDate;
-        if (sent[key] !== 'hoy') delete sent[key];
-      });
-    }
-  });
   Object.keys(states).forEach(function (id) {
     if (!result.states[id]) props.deleteProperty('p:' + id);
   });
-  Object.keys(result.states).forEach(function (id) {
-    props.setProperty('p:' + id, JSON.stringify(result.states[id]));
+
+  var failed = [];
+  var mailed = {};
+  result.mails.forEach(function (mail) {
+    var id = mail.person.id;
+    mailed[id] = true;
+    var state = result.states[id];
+    try {
+      // Recorded before sending: a mail that cannot be recorded would repeat every hour.
+      props.setProperty('p:' + id, JSON.stringify(state));
+      MailApp.sendEmail(mail.person.email, mail.subject, mail.body);
+    } catch (error) {
+      failed.push(mail.person.name + ' (' + mail.person.email + '): ' + error.message);
+      // Unrecorded again: due today is retried next hour, the rest tomorrow.
+      mail.items.forEach(function (item) { delete state.sent[item.id + '|' + item.dueDate]; });
+      try {
+        props.setProperty('p:' + id, JSON.stringify(state));
+      } catch (ignored) {
+        // It was never stored, so there is nothing to undo.
+      }
+    }
   });
-  if (failed.length > 0) enviar('Recordatorios: no pude avisar a alguien', failed.join('\n'));
+  Object.keys(result.states).forEach(function (id) {
+    if (mailed[id]) return;
+    try {
+      props.setProperty('p:' + id, JSON.stringify(result.states[id]));
+    } catch (error) {
+      failed.push(error.message);
+    }
+  });
+
+  if (failed.length > 0 && props.getProperty('avisoEnvio') !== today) {
+    props.setProperty('avisoEnvio', today);
+    enviar('Recordatorios: no pude avisar a alguien', failed.join('\n'));
+  }
 }
 
+// What was sent is kept until its date passes, even if unmarked, paid or removed meanwhile,
+// so that undoing does not send it again.
 function peopleMails(data, today, states) {
   var mails = [];
   var next = {};
-  personas(data).forEach(function (person) {
-    var previous = states[person.id] || { day: null, sent: {} };
-    var marked = data.items.filter(function (item) {
-      return (item.notify || []).indexOf(person.id) !== -1;
-    });
-    // Rebuilt from the current marks, so old periods and deleted reminders drop out.
+  var people = {};
+  personas(data).forEach(function (p) { people[p.id] = p; });
+  var ids = Object.keys(states).concat(Object.keys(people).filter(function (id) { return !states[id]; }));
+
+  ids.forEach(function (id) {
+    var person = people[id];
+    var previous = states[id] || { day: null, sent: {} };
+    // A corrected address has received nothing yet.
+    if (person && previous.email && previous.email !== person.email) previous = { day: null, sent: {} };
+
     var sent = {};
+    Object.keys(previous.sent).forEach(function (key) {
+      if (key.split('|')[1] >= today) sent[key] = previous.sent[key];
+    });
+    var day = previous.day;
     var pending = [];
     var urgent = false;
-    marked.forEach(function (item) {
+    (person ? data.items : []).forEach(function (item) {
+      if ((item.notify || []).indexOf(id) === -1) return;
       var key = item.id + '|' + item.dueDate;
-      if (previous.sent[key]) sent[key] = previous.sent[key];
       var days = diasEntre(today, item.dueDate);
       if (item.completed || days < 0 || days > item.leadDays) return;
       var stage = days === 0 ? 'hoy' : 'aviso';
@@ -107,7 +141,6 @@ function peopleMails(data, today, states) {
     });
 
     // One mail a day, except for something due today that was marked after it went out.
-    var day = previous.day;
     if (pending.length > 0 && (day !== today || urgent)) {
       var items = pending.map(function (p) { return p.item; });
       pending.forEach(function (p) { sent[p.key] = p.stage; });
@@ -115,7 +148,9 @@ function peopleMails(data, today, states) {
       var mail = personMail(person, items, today);
       mails.push({ person: person, items: items, subject: mail.subject, body: mail.body });
     }
-    next[person.id] = { day: day, sent: sent };
+    if (person || Object.keys(sent).length > 0) {
+      next[id] = { email: person ? person.email : previous.email, day: day, sent: sent };
+    }
   });
   return { mails: mails, states: next };
 }
