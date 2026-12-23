@@ -47,10 +47,10 @@ export function readBackup(raw: string): AppData {
 }
 
 export function restoreData(current: AppData, incoming: AppData): AppData {
-  const { autostart, backupDir, lastBackupDate } = current.settings;
+  const { autostart, backupDir, lastBackupDate, emailAlerts } = current.settings;
   return {
     ...incoming,
-    settings: { ...incoming.settings, autostart, backupDir, lastBackupDate },
+    settings: { ...incoming.settings, autostart, backupDir, lastBackupDate, emailAlerts },
     lastPaid: null,
     lastDailyDate: current.lastDailyDate,
     onboarding: current.onboarding,

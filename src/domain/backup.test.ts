@@ -27,7 +27,7 @@ describe('backup', () => {
 
   it('restores user data and keeps what belongs to this PC', () => {
     const current = withItem('Actual');
-    current.settings = { ...current.settings, autostart: false, backupDir: 'D:/aqui', lastBackupDate: '2026-12-20' };
+    current.settings = { ...current.settings, emailAlerts: true, autostart: false, backupDir: 'D:/aqui', lastBackupDate: '2026-12-20' };
     current.onboarding = { ...current.onboarding, seenRelease: '0.3.0' };
     current.lastDailyDate = '2026-12-22';
     const incoming = withItem('Copiado');
@@ -40,6 +40,7 @@ describe('backup', () => {
     expect(next.settings).toEqual({
       ...incoming.settings,
       autostart: false,
+      emailAlerts: true,
       backupDir: 'D:/aqui',
       lastBackupDate: '2026-12-20',
     });

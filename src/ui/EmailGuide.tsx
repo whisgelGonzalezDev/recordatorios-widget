@@ -61,16 +61,19 @@ export function EmailGuide({ data, onChange, onChooseFolder }: Props) {
             Comprueba que esta carpeta sea de Google Drive: <b className="settings-path">{backupDir}</b>
             {lastBackupDate === null && '. Aún no tiene ninguna copia.'}
           </p>
+          {data.items.length === 0 && (
+            <p className="settings-help"><b>Agrega al menos un recordatorio antes de activarlo.</b></p>
+          )}
           <details className="email-steps" open={!confirmed}>
             <summary>{confirmed ? 'Ver los pasos de nuevo' : 'Actívalo (solo una vez)'}</summary>
             <ol>
               <li>Toca <b>Copiar programa</b>.</li>
-              <li>Toca <b>Abrir Google</b> y entra con tu Gmail. Pulsa <b>Nuevo proyecto</b>.</li>
+              <li>Toca <b>Abrir Google</b> y entra con tu Gmail. La primera vez pulsa <b>Nuevo proyecto</b>; si ya lo hiciste, abre ese mismo proyecto.</li>
               <li>Borra lo que aparezca, pega (Ctrl + V) y pulsa <b>Guardar</b>.</li>
               <li>Arriba elige <b>activar</b> y pulsa <b>Ejecutar</b>.</li>
               <li>
                 Google pedirá permiso. Como el programa es tuyo, dirá que <b>no está verificado</b>:
-                pulsa <b>Configuración avanzada</b>, <b>Ir a (el proyecto)</b> y <b>Permitir</b>.
+                pulsa <b>Configuración avanzada</b> e <b>Ir a (el proyecto)</b>, marca <b>todas las casillas</b> y pulsa <b>Continuar</b> o <b>Permitir</b>.
               </li>
               <li>Te llegará un correo de prueba.</li>
             </ol>

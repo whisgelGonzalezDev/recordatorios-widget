@@ -60,6 +60,12 @@ Ajustes gana la sección **Correo**:
 
 Hoy una lista vacía no genera copia. Pasa a generarla cuando la carpeta ya fue escrita por esta instalación, para que borrar todo detenga los correos. La protección de una instalación nueva se mantiene.
 
+## Reglas añadidas tras la revisión
+
+- Antes de desactivar o cambiar la carpeta de copia, se deja en la anterior una copia con el correo apagado.
+- Restaurar conserva el interruptor de correo de esta PC.
+- El programa trata cualquier hora posterior a las 23:00 como 23:00 e ignora copias con fecha posterior a mañana.
+
 ## Errores
 
 - Sin copia legible en el Drive: el programa avisa por correo una vez al día como máximo, y solo si el problema persiste 24 horas.

@@ -154,6 +154,7 @@ describe('hourly run', () => {
     run.api.revisar();
     expect(run.sent).toHaveLength(1);
     expect(run.sent[0].to).toBe('yo@example.com');
+    expect(run.sent[0].body).toContain('Datos de tu copia del 22/12/2026.');
     expect(run.searches[0]).toContain("'me' in owners");
     expect(run.searches[0]).toContain('trashed = false');
   });
@@ -195,5 +196,51 @@ describe('activation', () => {
     expect(() => run.api.activar()).toThrow(/copia/);
     expect(run.sent).toHaveLength(0);
     expect(run.triggers).toEqual([]);
+  });
+});
+
+describe('review findings', () => {
+  it('still sends when the daily time is close to midnight', () => {
+    const { decide } = load().api;
+    const late = data([item('a', today)], { dailyTime: '23:30' });
+    expect(decide(late, { today, minutes: 23 * 60 }, null)).toBe('send');
+  });
+
+  it('ignores a copy dated after tomorrow', () => {
+    const run = load([
+      copy(data([item('bueno', today)])),
+      copy(data([item('futuro', today)]), 'recordatorios-2027-05-01.json'),
+    ], { now: Date.parse('2026-12-22T14:00:00Z') });
+    run.api.revisar();
+    expect(run.sent[0].body).toContain('bueno');
+  });
+
+  it('stays silent about a missing copy once the switch was off', () => {
+    const files = [copy(data([], { emailAlerts: false }))];
+    const run = load(files);
+    run.api.revisar();
+    files.length = 0;
+    run.api.revisar();
+    run.clock.now += 25 * HOUR;
+    run.api.revisar();
+    expect(run.sent).toHaveLength(0);
+  });
+
+  it('counts a failure notice as the mail of the day', () => {
+    const files: FakeFile[] = [];
+    const run = load(files);
+    run.api.revisar();
+    run.clock.now += 25 * HOUR;
+    run.api.revisar();
+    files.push(copy(data([item('Luz', today)]), 'recordatorios-2026-12-23.json'));
+    run.clock.now += HOUR;
+    run.api.revisar();
+    expect(run.sent).toHaveLength(1);
+  });
+
+  it('shows the time zone in the test mail', () => {
+    const run = load([copy(data([]))]);
+    run.api.activar();
+    expect(run.sent[0].body).toContain('America/Caracas');
   });
 });

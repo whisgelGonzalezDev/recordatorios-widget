@@ -14,7 +14,9 @@ function activar() {
 
   var now = ahora();
   var due = dueItems(copy.data, now.today);
-  var body = 'Los avisos por correo quedaron activados.\n\n';
+  var body = 'Los avisos por correo quedaron activados.\n';
+  body += 'Hora según Google: ' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'HH:mm') +
+    ' (' + Session.getScriptTimeZone() + '). Si no es tu hora, cámbiala en Configuración del proyecto.\n\n';
   body += due.length === 0 ? 'Ahora mismo no hay nada por atender.' : buildMail(due, now.today, copy.date).body;
   if (!copy.data.settings.emailAlerts) {
     body += '\n\nAtención: en la app, "Avisarme por correo" aún no está encendido o no se ha sincronizado.';
@@ -34,6 +36,7 @@ function revisar() {
     return;
   }
   props.deleteProperty('fallaDesde');
+  props.setProperty('encendido', copy.data.settings.emailAlerts ? 'si' : 'no');
   if (decide(copy.data, now, props.getProperty('ultimoEnvio')) !== 'send') return;
 
   var mail = buildMail(dueItems(copy.data, now.today), now.today, copy.date);
@@ -42,17 +45,19 @@ function revisar() {
 }
 
 function avisarSinCopia(props, today, error) {
+  if (props.getProperty('encendido') === 'no') return;
   var since = Number(props.getProperty('fallaDesde'));
   if (!since) {
     props.setProperty('fallaDesde', String(Date.now()));
     return;
   }
-  if (Date.now() - since < DIA || props.getProperty('avisoFalla') === today) return;
+  // One mail a day in total, whether it is a reminder or this notice.
+  if (Date.now() - since < DIA || props.getProperty('ultimoEnvio') === today) return;
   enviar(
     'Recordatorios: no pude leer tus datos',
     error.message + '\n\nAbre la app en tu PC y revisa la copia automática en Ajustes.'
   );
-  props.setProperty('avisoFalla', today);
+  props.setProperty('ultimoEnvio', today);
 }
 
 function enviar(subject, body) {
@@ -75,7 +80,9 @@ function leerCopia() {
     var file = found.next();
     files.push({ name: file.getName(), updated: file.getLastUpdated().getTime(), file: file });
   }
-  var latest = pickLatest(files);
+  // A copy dated in the future (a PC clock that was ahead) must not hide the current one.
+  var zone = Session.getScriptTimeZone();
+  var latest = pickLatest(files, Utilities.formatDate(new Date(Date.now() + DIA), zone, 'yyyy-MM-dd'));
   if (!latest) {
     throw new Error('No encontré ninguna copia en tu Drive. Revisa que la carpeta de la copia automática esté en Google Drive y ya se haya sincronizado.');
   }
@@ -88,11 +95,13 @@ function leerCopia() {
   if (!data || !Array.isArray(data.items) || !data.settings) {
     throw new Error('La copia más reciente (' + latest.name + ') está incompleta o dañada.');
   }
-  return { data: data, date: latest.name.slice(16, 26) };
+  return { data: data, date: latest.name.slice(14, 24) };
 }
 
-function pickLatest(files) {
-  var copies = files.filter(function (f) { return COPIA.test(f.name); });
+function pickLatest(files, maxDate) {
+  var copies = files.filter(function (f) {
+    return COPIA.test(f.name) && (!maxDate || f.name.slice(14, 24) <= maxDate);
+  });
   copies.sort(function (a, b) { return b.name.localeCompare(a.name) || b.updated - a.updated; });
   return copies[0] || null;
 }
@@ -135,6 +144,8 @@ function buildMail(items, today, copyDate) {
 function decide(data, now, lastSent) {
   if (!data.settings.emailAlerts) return 'off';
   var parts = String(data.settings.dailyTime || '09:00').split(':');
-  if (now.minutes < Number(parts[0]) * 60 + Number(parts[1]) || lastSent === now.today) return 'wait';
+  // The hourly run has no fixed minute: after 23:00 there might be no run left in the day.
+  var due = Math.min(Number(parts[0]) * 60 + Number(parts[1]), 23 * 60);
+  if (now.minutes < due || lastSent === now.today) return 'wait';
   return dueItems(data, now.today).length > 0 ? 'send' : 'nothing';
 }
