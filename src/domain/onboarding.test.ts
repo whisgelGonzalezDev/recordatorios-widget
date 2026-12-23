@@ -18,33 +18,38 @@ describe('onboarding', () => {
 
   it('shows only what is new to an upgrading user', () => {
     const o = upgraded().onboarding;
-    expect(pendingSlides(o)).toHaveLength(5);
+    expect(pendingSlides(o)).toHaveLength(6);
     expect(visibleSteps(o).map((s) => s.id)).toEqual(['test', 'category', 'backup', 'email', 'people']);
   });
 
   it('shows a 0.2.0 user only the notification help', () => {
     const o = { ...upgraded().onboarding, seenRelease: '0.2.0' };
-    expect(pendingSlides(o).map((s) => s.title)).toEqual(['Ayuda con los avisos', 'Ajustes y copias de seguridad', 'Avisos por correo', 'Avisa a otras personas']);
+    expect(pendingSlides(o).map((s) => s.title)).toEqual(['Ayuda con los avisos', 'Ajustes y copias de seguridad', 'Avisos por correo', 'Avisa a otras personas', 'Avisos al momento']);
   });
 
   it('shows a 0.2.1 user only the settings slide', () => {
     const o = { ...upgraded().onboarding, seenRelease: '0.2.1' };
-    expect(pendingSlides(o).map((s) => s.title)).toEqual(['Ajustes y copias de seguridad', 'Avisos por correo', 'Avisa a otras personas']);
+    expect(pendingSlides(o).map((s) => s.title)).toEqual(['Ajustes y copias de seguridad', 'Avisos por correo', 'Avisa a otras personas', 'Avisos al momento']);
   });
 
   it('shows a 0.3.0 user only the email slide', () => {
     const o = { ...upgraded().onboarding, seenRelease: '0.3.0' };
-    expect(pendingSlides(o).map((s) => s.title)).toEqual(['Avisos por correo', 'Avisa a otras personas']);
+    expect(pendingSlides(o).map((s) => s.title)).toEqual(['Avisos por correo', 'Avisa a otras personas', 'Avisos al momento']);
   });
 
   it('shows a 0.4.0 user only the people slide', () => {
     const o = { ...upgraded().onboarding, seenRelease: '0.4.0' };
-    expect(pendingSlides(o).map((s) => s.title)).toEqual(['Avisa a otras personas']);
+    expect(pendingSlides(o).map((s) => s.title)).toEqual(['Avisa a otras personas', 'Avisos al momento']);
+  });
+
+  it('shows a 0.5.0 user only the latest slide', () => {
+    const o = { ...upgraded().onboarding, seenRelease: '0.5.0' };
+    expect(pendingSlides(o).map((s) => s.title)).toEqual(['Avisos al momento']);
   });
 
   it('remembers the release once seen', () => {
     const next = markSeen(upgraded());
-    expect(next.onboarding.seenRelease).toBe('0.5.0');
+    expect(next.onboarding.seenRelease).toBe('0.5.1');
     expect(pendingSlides(next.onboarding)).toEqual([]);
     expect(markSeen(next)).toBe(next);
   });

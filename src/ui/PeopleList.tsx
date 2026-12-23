@@ -43,6 +43,11 @@ export function PeopleList({ data, onChange }: Props) {
         Cada una recibe solo lo que marques para ella en cada recordatorio: nombre, fecha y monto.
       </p>
 
+      <p className="settings-help">
+        El primer correo puede caerles en <b>Spam</b>: pídeles que lo marquen como <b>No es spam</b> y
+        agreguen tu correo a sus contactos.
+      </p>
+
       {data.people.map((person) => (
         <div key={person.id} className="people-row">
           <span className="settings-path"><b>{person.name}</b> · {person.email}</span>
@@ -104,7 +109,7 @@ export function PeopleList({ data, onChange }: Props) {
           <ol>
             <li>Toca <b>Copiar programa</b> y <b>Abrir Google</b>.</li>
             <li>Abre <b>el mismo proyecto</b>, borra todo, pega y pulsa <b>Guardar</b>.</li>
-            <li>Elige <b>activar</b> y pulsa <b>Ejecutar</b>.</li>
+            <li>Elige <b>activar</b> y pulsa <b>Ejecutar</b>: avisa al momento a quien tenga algo por vencer.</li>
           </ol>
           <p>El correo de prueba dirá: <b>Puede avisar a {data.people.length} {data.people.length === 1 ? 'persona' : 'personas'}</b>.</p>
           <div className="guide-actions">
