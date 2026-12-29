@@ -1,7 +1,7 @@
-export type StepId = 'create' | 'test' | 'import' | 'category' | 'autostart' | 'backup' | 'email' | 'people';
+export type StepId = 'create' | 'test' | 'import' | 'category' | 'autostart' | 'backup' | 'email' | 'people' | 'day';
 
 export interface Slide {
-  icon: 'bell' | 'tray' | 'import' | 'sparkles' | 'shield' | 'mail' | 'users';
+  icon: 'bell' | 'tray' | 'import' | 'sparkles' | 'shield' | 'mail' | 'users' | 'clock';
   title: string;
   body: string;
 }
@@ -121,6 +121,17 @@ export const RELEASES: Release[] = [
       },
     ],
     steps: [],
+  },
+  {
+    version: '0.6.0',
+    slides: [
+      {
+        icon: 'clock',
+        title: 'Mi día',
+        body: 'Al empezar tu jornada anota las tareas, mide cuánto toman y al final mira cómo te fue. Los horarios se cambian en Ajustes.',
+      },
+    ],
+    steps: [{ id: 'day', title: 'Planifica tu primer día', hint: 'Anota una tarea en Mi día' }],
   },
 ];
 

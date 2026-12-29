@@ -6,6 +6,7 @@ import { WRITTEN_KEY } from '../useAutoBackup';
 import { completeStep } from '../domain/onboarding';
 import type { AppData, Settings, Theme } from '../domain/types';
 import { EmailGuide } from './EmailGuide';
+import { WorkdaySettings } from './WorkdaySettings';
 import { formatDisplayDate } from './format';
 
 interface Props {
@@ -197,6 +198,9 @@ export function SettingsScreen({
         </label>
         <button type="button" className="btn" onClick={onTestNotification}>Probar aviso</button>
       </section>
+
+      {/* Remounts after a restore so the drafts show the restored values. */}
+      <WorkdaySettings key={`${settings.workStart}${settings.workEnd}${settings.idleMinutes}`} settings={settings} set={set} />
 
       <EmailGuide data={data} onChange={onChange} onChooseFolder={() => void chooseFolder()} />
 

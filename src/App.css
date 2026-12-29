@@ -794,3 +794,24 @@ summary:focus-visible {
 .notify legend { padding: 0 4px; font-size: 12px; color: var(--text-muted); }
 .notify label { display: flex; align-items: center; gap: 6px; font-size: 13px; }
 .notify input { width: auto; margin: 0; }
+
+.tabs .chip-btn { font-size: 14px; font-weight: 600; padding: 5px 14px; }
+.my-day { display: flex; flex-direction: column; gap: 10px; }
+.day-total { margin: 0; font-weight: 600; }
+.day-total span { font-weight: 400; color: var(--text-muted); }
+.day-prompt { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 12px;
+  border: 1px solid var(--undo-border); background: var(--undo-bg); }
+.day-prompt p { margin: 0; }
+.day-prompt .guide-actions { flex-wrap: wrap; }
+.task-form { display: flex; flex-direction: column; gap: 6px; }
+.task-form input { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border);
+  background: var(--surface); color: var(--text); font: inherit; }
+.task-form .btn { margin-left: auto; }
+.task { padding: 8px; gap: 8px; }
+.task--running { border-color: var(--accent); }
+.task-check { width: 24px; height: 24px; border-radius: 999px; flex-shrink: 0; }
+.summary-table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.summary-table th, .summary-table td { text-align: right; padding: 6px 4px; border-bottom: 1px solid var(--border); }
+.summary-table th:first-child, .summary-table td:first-child { text-align: left; overflow-wrap: anywhere; }
+.summary-table th { color: var(--text-muted); font-weight: 600; }
+.summary-table small { color: var(--text-muted); }

@@ -1,3 +1,4 @@
+import { addTask, startTask, toggleDone } from './tasks';
 import { describe, expect, it } from 'vitest';
 import { DataError } from '../storage';
 import { backupContent, backupFileName, readBackup, restoreData, shouldWriteCopy } from './backup';
@@ -88,5 +89,23 @@ describe('email setting in copies', () => {
     expect(shouldWriteCopy(0, false)).toBe(false);
     expect(shouldWriteCopy(0, true)).toBe(true);
     expect(shouldWriteCopy(2, false)).toBe(true);
+  });
+});
+
+describe('restoreData: tasks', () => {
+  it('pauses a task that was running when the copy was made', () => {
+    const base = addTask(emptyData(), 'Informe', 30, '2026-12-28');
+    const copy = startTask(base, base.tasks[0].id, 1000);
+    expect(restoreData(emptyData(), copy).tasks[0].startedAt).toBeNull();
+    expect(restoreData(copy, emptyData()).tasks[0].startedAt).toBe(1000);
+  });
+});
+
+describe('backupContent: tasks', () => {
+  it('ignores the clock bookkeeping but notices real changes', () => {
+    const base = addTask(emptyData(), 'Informe', 30, '2026-12-28');
+    const ticked = { ...base, tasks: [{ ...base.tasks[0], seenAt: 5, awayMs: 9, warned: 1 }] };
+    expect(backupContent(ticked)).toBe(backupContent(base));
+    expect(backupContent(toggleDone(base, base.tasks[0].id, 0))).not.toBe(backupContent(base));
   });
 });

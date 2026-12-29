@@ -9,12 +9,20 @@ export function backupFileName(today: string): string {
 
 /** Only what the person would miss: housekeeping changes must not produce a new copy. */
 export function backupContent(data: AppData): string {
-  const { defaultCurrency, dailyTime, defaultLeadDays, theme, emailAlerts } = data.settings;
+  const {
+    defaultCurrency, dailyTime, defaultLeadDays, theme, emailAlerts,
+    dayPlanner, workStart, workEnd, workDays, idleMinutes,
+  } = data.settings;
   return JSON.stringify({
     items: data.items,
     categories: data.categories,
     people: data.people,
-    settings: { defaultCurrency, dailyTime, defaultLeadDays, theme, emailAlerts },
+    // The clock's own bookkeeping changes every few seconds and is not worth a copy.
+    tasks: data.tasks.map(({ seenAt, awaySince, awayMs, warned, seen, ...task }) => task),
+    settings: {
+      defaultCurrency, dailyTime, defaultLeadDays, theme, emailAlerts,
+      dayPlanner, workStart, workEnd, workDays, idleMinutes,
+    },
   });
 }
 
@@ -53,6 +61,12 @@ export function restoreData(current: AppData, incoming: AppData): AppData {
     ...incoming,
     // A copy made before there were people must not erase the current ones.
     people: incoming.people.length > 0 ? incoming.people : current.people,
+    // A clock that was running when the copy was made would count everything since as absence.
+    tasks: incoming.tasks.length > 0
+      ? incoming.tasks.map((t) => ({ ...t, startedAt: null, awaySince: null }))
+      : current.tasks,
+    dayPromptDate: current.dayPromptDate,
+    summaryPromptDate: current.summaryPromptDate,
     settings: { ...incoming.settings, autostart, backupDir, lastBackupDate, emailAlerts },
     lastPaid: null,
     lastDailyDate: current.lastDailyDate,

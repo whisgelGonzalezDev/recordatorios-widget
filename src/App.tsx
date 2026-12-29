@@ -17,6 +17,9 @@ import {
 import type { Draft, Item } from './domain/types';
 import { useAppData } from './useAppData';
 import { useScheduler } from './useScheduler';
+import { useWorkday } from './useWorkday';
+import { MyDay } from './ui/MyDay';
+import { DaySummary } from './ui/DaySummary';
 import { ImportDialog } from './ui/ImportDialog';
 import { ItemForm } from './ui/ItemForm';
 import { Home } from './ui/Home';
@@ -37,6 +40,8 @@ function App() {
   const [today, setToday] = useState(() => todayISO(new Date()));
   const [editing, setEditing] = useState<Item | null | undefined>(undefined);
   const [view, setView] = useState<'home' | 'import' | 'categories' | 'settings'>('home');
+  // Null until something picks a tab: people with data start on their day, new ones on payments.
+  const [tab, setTab] = useState<'day' | 'summary' | 'payments' | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [filter, setFilter] = useState<string | null>(null);
 
@@ -47,6 +52,19 @@ function App() {
   }, [notice]);
 
   useScheduler(data, apply);
+  // Only the tab changes, so an open form or settings stay under the person's hands.
+  useWorkday(data, apply, (screen) => {
+    setTab(screen);
+    // Nobody is looking at the window, so bring it back to where the question is.
+    if (!document.hasFocus()) setView((v) => (v === 'settings' || v === 'categories' ? 'home' : v));
+  });
+
+  useEffect(() => {
+    // Decided once: adding the first payment must not jump to another tab.
+    if (data !== null && tab === null) {
+      setTab(data.items.length + data.tasks.length > 0 ? 'day' : 'payments');
+    }
+  }, [data, tab]);
   const { error: backupError } = useAutoBackup(data, apply);
   useTheme(data?.settings.theme);
   const { blocked, refresh, openSettings: openNotificationSettings } = useNotificationsBlocked();
@@ -181,6 +199,7 @@ function App() {
 
   function openStep(id: StepId) {
     if (id === 'create') setEditing(null);
+    else if (id === 'day') setTab('day');
     else if (id === 'import') setView('import');
     else if (id === 'category') setView('categories');
     else if (id === 'test') void sendTestNotification();
@@ -199,7 +218,9 @@ function App() {
     );
   }
 
-  const isHome = editing === undefined && view === 'home';
+  const isMain = editing === undefined && view === 'home';
+  const screen = tab ?? 'payments';
+  const isHome = isMain && screen === 'payments';
   const steps = visibleSteps(data.onboarding);
   const showChecklist = !data.onboarding.checklistDismissed && steps.some((s) => !s.done);
   const checklist = showChecklist ? (
@@ -214,7 +235,21 @@ function App() {
   return (
     <main className="app-shell">
       <header className="app-header">
-        <h1>Recordatorios</h1>
+        {isMain ? (
+          <nav className="segmented tabs">
+            <button type="button" aria-pressed={screen !== 'payments'} className={`chip-btn ${screen !== 'payments' ? 'chip-btn--on' : ''}`} onClick={() => setTab('day')}>Mi día</button>
+            <button type="button" aria-pressed={screen === 'payments'} className={`chip-btn ${screen === 'payments' ? 'chip-btn--on' : ''}`} onClick={() => setTab('payments')}>Pagos</button>
+          </nav>
+        ) : (
+          <h1>Recordatorios</h1>
+        )}
+        {isMain && !isHome && (
+          <div className="header-actions">
+            <button type="button" className="icon-btn" title="Ajustes" aria-label="Ajustes" onClick={openSettings}>
+              <SettingsIcon size={18} aria-hidden />
+            </button>
+          </div>
+        )}
         {isHome && (
           <div className="header-actions">
             <button type="button" className="icon-btn" title="Importar" aria-label="Importar" onClick={() => setView('import')}>
@@ -241,12 +276,12 @@ function App() {
       {error !== null && <div className="banner banner-error" role="alert">{error}</div>}
       {notice !== null && <div className="banner banner-undo" role="status">{notice}</div>}
 
-      {isHome && backupError !== null && (
+      {isMain && backupError !== null && (
         <button type="button" className="hidden-warning" onClick={openSettings}>
           La copia automática falló. Toca aquí para revisarla.
         </button>
       )}
-      {isHome && blocked && testState === null && (
+      {isMain && blocked && testState === null && (
         <NotificationsOff onOpenSettings={openNotificationSettings} />
       )}
       {editing === undefined && (view === 'home' || view === 'settings') && (
@@ -310,6 +345,10 @@ function App() {
             }}
             backupError={backupError}
           />
+        ) : screen === 'summary' ? (
+          <DaySummary data={data} onChange={apply} onBack={() => setTab('day')} />
+        ) : screen === 'day' ? (
+          <MyDay data={data} onChange={apply} onPayments={() => setTab('payments')} onSummary={() => setTab('summary')} />
         ) : data.items.length === 0 ? (
           checklist ?? (
             <div className="empty-hero">
