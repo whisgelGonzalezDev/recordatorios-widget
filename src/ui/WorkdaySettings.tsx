@@ -17,6 +17,18 @@ export function WorkdaySettings({ settings, set }: Props) {
   const [end, setEnd] = useState(settings.workEnd);
   const [idle, setIdle] = useState(String(settings.idleMinutes));
 
+  const [invalid, setInvalid] = useState(false);
+
+  /** Shifts that cross midnight are not supported, so the end has to come after the start. */
+  function commitHours() {
+    const bad = start === '' || end === '' || end <= start;
+    setInvalid(bad);
+    if (bad) {
+      setStart(settings.workStart);
+      setEnd(settings.workEnd);
+    } else set({ workStart: start, workEnd: end });
+  }
+
   function commitIdle() {
     const next = Number(idle);
     if (!Number.isInteger(next) || next < 2 || next > 120) setIdle(String(settings.idleMinutes));
@@ -34,13 +46,14 @@ export function WorkdaySettings({ settings, set }: Props) {
       <label className="settings-line">
         <span>Empiezo a las</span>
         <input type="time" value={start} onChange={(e) => setStart(e.currentTarget.value)}
-          onBlur={() => (start === '' ? setStart(settings.workStart) : set({ workStart: start }))} />
+          onBlur={commitHours} />
       </label>
       <label className="settings-line">
         <span>Termino a las</span>
         <input type="time" value={end} onChange={(e) => setEnd(e.currentTarget.value)}
-          onBlur={() => (end === '' ? setEnd(settings.workEnd) : set({ workEnd: end }))} />
+          onBlur={commitHours} />
       </label>
+      {invalid && <p className="settings-help" role="alert">La hora de fin debe ser posterior a la de inicio.</p>}
       <div className="chips" role="group" aria-label="Días laborables">
         {DAYS.map((day) => {
           const on = settings.workDays.includes(day.value);

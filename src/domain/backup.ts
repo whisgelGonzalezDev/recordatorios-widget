@@ -61,7 +61,10 @@ export function restoreData(current: AppData, incoming: AppData): AppData {
     ...incoming,
     // A copy made before there were people must not erase the current ones.
     people: incoming.people.length > 0 ? incoming.people : current.people,
-    tasks: incoming.tasks.length > 0 ? incoming.tasks : current.tasks,
+    // A clock that was running when the copy was made would count everything since as absence.
+    tasks: incoming.tasks.length > 0
+      ? incoming.tasks.map((t) => ({ ...t, startedAt: null, awaySince: null }))
+      : current.tasks,
     dayPromptDate: current.dayPromptDate,
     summaryPromptDate: current.summaryPromptDate,
     settings: { ...incoming.settings, autostart, backupDir, lastBackupDate, emailAlerts },

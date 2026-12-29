@@ -35,9 +35,12 @@ export function useAutoBackup(
         if (current === null) return;
         const written = localStorage.getItem(WRITTEN_KEY);
         const ownsFolder = written !== null && written.startsWith(`${dir}\n`);
-        if (!shouldWriteCopy(current.items.length + current.tasks.length, ownsFolder)) return;
         const today = todayISO(new Date());
         try {
+          // Tasks alone never go on top of an existing copy, which may hold the payments.
+          const onlyTasks = current.items.length === 0 && !ownsFolder && current.tasks.length > 0 &&
+            (await invoke<string | null>('latest_backup', { dir })) === null;
+          if (!onlyTasks && !shouldWriteCopy(current.items.length, ownsFolder)) return;
           if (written === stamp && (await invoke<string | null>('latest_backup', { dir })) !== null) {
             setError(null);
             return;

@@ -27,8 +27,9 @@ export function MyDay({ data, onChange, onPayments, onSummary }: Props) {
   }, []);
 
   const today = todayISO(new Date(now));
-  const tasks = data.tasks.filter((t) => t.date === today && t.closed === null);
-  const old = pendingBefore(data, today);
+  // A task still running past midnight stays on screen so it can be paused or finished.
+  const tasks = data.tasks.filter((t) => (t.date === today || t.startedAt !== null) && t.closed === null);
+  const old = pendingBefore(data, today).filter((t) => t.startedAt === null);
   const due = data.items.filter((i) => ['overdue', 'today'].includes(status(i, today)));
   const planned = tasks.reduce((sum, t) => sum + t.estimateMin, 0);
   const [from, to] = [data.settings.workStart, data.settings.workEnd].map((time) => {
@@ -57,7 +58,7 @@ export function MyDay({ data, onChange, onPayments, onSummary }: Props) {
             <b>{task.name}</b> activa. ¿Lo cuento?
           </p>
           <div className="guide-actions">
-            <button type="button" className="btn btn-primary" onClick={() => act((d) => discardAway(d, task.id))}>No lo cuentes</button>
+            <button type="button" className="btn btn-primary" onClick={() => act((d, at) => discardAway(d, task.id, at))}>No lo cuentes</button>
             <button type="button" className="btn" onClick={() => act((d) => keepAway(d, task.id))}>Sí, estaba trabajando</button>
           </div>
         </div>
@@ -76,8 +77,8 @@ export function MyDay({ data, onChange, onPayments, onSummary }: Props) {
           <button type="button" className="btn btn-primary" onClick={() => act((d, at) => toggleDone(d, task.id, at))}>Ya terminé</button>
           {over ? (
             <>
-              <button type="button" className="btn" onClick={() => act((d) => extendTask(d, task.id, 15))}>+15 min</button>
-              <button type="button" className="btn" onClick={() => act((d) => extendTask(d, task.id, 30))}>+30 min</button>
+              <button type="button" className="btn" onClick={() => act((d, at) => extendTask(d, task.id, 15, at))}>+15 min</button>
+              <button type="button" className="btn" onClick={() => act((d, at) => extendTask(d, task.id, 30, at))}>+30 min</button>
             </>
           ) : (
             <button type="button" className="btn" onClick={() => act((d) => acknowledge(d, task.id))}>Sigo</button>
@@ -131,7 +132,7 @@ export function MyDay({ data, onChange, onPayments, onSummary }: Props) {
         )}
       </p>
 
-      {data.tasks.filter((t) => t.awayMs > 0 || (t.date === today && isOpen(t))).map(prompt)}
+      {data.tasks.filter((t) => t.awayMs > 0 || (t.startedAt !== null && isOpen(t))).map(prompt)}
 
       {old.length > 0 && (
         <div className="day-prompt">

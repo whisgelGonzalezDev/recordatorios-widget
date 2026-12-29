@@ -43,27 +43,33 @@ function change(data: AppData, id: string, update: (task: Task) => Task): AppDat
   return { ...data, tasks: data.tasks.map((t) => (t.id === id ? update(t) : t)) };
 }
 
-function stopped(task: Task, now: number): Task {
+/** An action can arrive before the next check has noticed that the person had been away. */
+function stopped(task: Task, now: number, idleMinutes: number): Task {
   if (task.startedAt === null) return task;
-  return { ...task, spentMs: elapsedMs(task, now), startedAt: null, awaySince: null };
+  const since = task.awaySince ?? (now - task.seenAt >= idleMinutes * MIN ? task.seenAt : null);
+  const awayMs = task.awayMs + (since === null ? 0 : Math.max(0, now - Math.max(since, task.startedAt)));
+  return { ...task, spentMs: elapsedMs(task, now), startedAt: null, awaySince: null, awayMs };
 }
+
+/** Time that certainly counts: an unanswered absence is left out until the person decides. */
+const workedMs = (task: Task, now: number) => Math.max(0, elapsedMs(task, now) - task.awayMs);
 
 export function startTask(data: AppData, id: string, now: number): AppData {
   if (!data.tasks.some((t) => t.id === id)) return data;
   return {
     ...data,
     tasks: data.tasks.map((t) => {
-      if (t.id !== id) return stopped(t, now);
+      if (t.id !== id) return stopped(t, now, data.settings.idleMinutes);
       return t.startedAt !== null ? t : { ...t, done: false, startedAt: now, seenAt: now };
     }),
   };
 }
 
 export const pauseTask = (data: AppData, id: string, now: number) =>
-  change(data, id, (t) => stopped(t, now));
+  change(data, id, (t) => stopped(t, now, data.settings.idleMinutes));
 
 export const toggleDone = (data: AppData, id: string, now: number) =>
-  change(data, id, (t) => ({ ...stopped(t, now), done: !t.done }));
+  change(data, id, (t) => ({ ...stopped(t, now, data.settings.idleMinutes), done: !t.done }));
 
 export const removeTask = (data: AppData, id: string): AppData =>
   data.tasks.some((t) => t.id === id)
@@ -71,8 +77,12 @@ export const removeTask = (data: AppData, id: string): AppData =>
     : data;
 
 /** Level 1 is left as sent: after adding time only the new end is worth a notice. */
-export const extendTask = (data: AppData, id: string, minutes: number) =>
-  change(data, id, (t) => ({ ...t, extraMin: t.extraMin + minutes, warned: 1, seen: 1 }));
+export const extendTask = (data: AppData, id: string, minutes: number, now: number) =>
+  change(data, id, (t) => {
+    // Past the end already, the added minutes count from now or the notice would fire again at once.
+    const overrun = Math.ceil(elapsedMs(t, now) / MIN) - t.estimateMin;
+    return { ...t, extraMin: Math.max(t.extraMin, overrun) + minutes, warned: 1, seen: 1 };
+  });
 
 export const acknowledge = (data: AppData, id: string) =>
   change(data, id, (t) => ({ ...t, seen: t.warned }));
@@ -80,8 +90,14 @@ export const acknowledge = (data: AppData, id: string) =>
 export const keepAway = (data: AppData, id: string) =>
   change(data, id, (t) => ({ ...t, awayMs: 0 }));
 
-export const discardAway = (data: AppData, id: string) =>
-  change(data, id, (t) => ({ ...t, spentMs: t.spentMs - t.awayMs, awayMs: 0, warned: 0, seen: 0 }));
+export const discardAway = (data: AppData, id: string, now: number) =>
+  change(data, id, (t) => {
+    const next = { ...t, spentMs: t.spentMs - t.awayMs, awayMs: 0 };
+    // Only notices that the removed time had triggered are due again.
+    const used = elapsedMs(next, now) / MIN;
+    const reached = used >= targetMin(next) ? 2 : used >= firstNoticeMin(next) ? 1 : 0;
+    return { ...next, warned: Math.min(t.warned, reached), seen: Math.min(t.seen, reached) };
+  });
 
 /**
  * Two signs of absence: no input for a while, or a hole between checks (suspended or switched off,
@@ -124,6 +140,11 @@ export function nextWorkday(date: string, workDays: number[]): string {
   return date;
 }
 
+function firstNoticeMin(task: Task): number {
+  const target = targetMin(task);
+  return target <= SHORT_TASK_MIN ? Math.ceil(target / 2) : target - WARN_BEFORE_MIN;
+}
+
 interface Notice {
   level: 1 | 2;
   title: string;
@@ -138,9 +159,8 @@ function dueNotice(task: Task, now: number): Notice | null {
       ? null
       : { level: 2, title: 'Se cumplió el tiempo', body: `${task.name}: ¿ya terminaste?` };
   }
-  const first = target <= SHORT_TASK_MIN ? Math.ceil(target / 2) : target - WARN_BEFORE_MIN;
-  if (task.warned >= 1 || used < first) return null;
-  const left = Math.floor(target - first);
+  if (task.warned >= 1 || used < firstNoticeMin(task)) return null;
+  const left = Math.ceil(target - used);
   return { level: 1, title: `Te quedan ${left} min`, body: `${task.name}: ¿cómo vas?` };
 }
 
@@ -148,6 +168,14 @@ export function planWorkday(current: AppData, now: Date, idleMs: number): Workda
   const time = now.getTime();
   let data = tickRunning(current, time, idleMs);
   const result: Workday = { data, message: null, openWindow: false, screen: null };
+  const returned = data.tasks.find(
+    (t) => t.awayMs > 0 && current.tasks.some((old) => old.id === t.id && old.awayMs === 0),
+  );
+  if (returned !== undefined) {
+    result.message = { title: '¿Cuento ese tiempo?', body: `Estuviste fuera con ${returned.name} activa.` };
+    result.openWindow = true;
+    result.screen = 'day';
+  }
 
   const task = data.tasks.find((t) => t.startedAt !== null);
   if (task !== undefined && task.awaySince === null && task.awayMs === 0) {
@@ -165,7 +193,10 @@ export function planWorkday(current: AppData, now: Date, idleMs: number): Workda
   const { dayPlanner, workStart, workEnd, workDays } = data.settings;
   const today = todayISO(now);
   const minute = now.getHours() * 60 + now.getMinutes();
-  if (dayPlanner && workDays.includes(weekday(today))) {
+  if (data.onboarding.seenRelease === null) {
+    // The welcome of a new install is not interrupted.
+    if (data.dayPromptDate !== today) data = { ...data, dayPromptDate: today };
+  } else if (dayPlanner && workDays.includes(weekday(today))) {
     const start = minutesOf(workStart);
     const end = minutesOf(workEnd);
     if (minute >= start && minute < end && data.dayPromptDate !== today) {
@@ -173,15 +204,14 @@ export function planWorkday(current: AppData, now: Date, idleMs: number): Workda
       result.message ??= { title: 'Empieza tu día', body: 'Anota lo que vas a hacer hoy.' };
       result.openWindow = true;
       result.screen = 'day';
-    } else if (
-      minute >= end &&
-      data.summaryPromptDate !== today &&
-      data.tasks.some((t) => t.date === today)
-    ) {
+    } else if (minute >= end && data.summaryPromptDate !== today) {
+      // Marked even with nothing to show, so a task added later does not yank the screen away.
       data = { ...data, summaryPromptDate: today };
-      result.message ??= { title: 'Fin de la jornada', body: 'Mira cómo te fue hoy.' };
-      result.openWindow = true;
-      result.screen = 'summary';
+      if (data.tasks.some((t) => t.date === today)) {
+        result.message ??= { title: 'Fin de la jornada', body: 'Mira cómo te fue hoy.' };
+        result.openWindow = true;
+        result.screen = 'summary';
+      }
     }
   }
 
@@ -193,11 +223,14 @@ export function carryOver(data: AppData, ids: string[], date: string, now: numbe
   const left = data.tasks.filter((t) => ids.includes(t.id) && isOpen(t));
   if (left.length === 0) return data;
   const copies = left.map((t) => {
-    const remaining = targetMin(t) - Math.round(elapsedMs(t, now) / MIN);
+    const settled = stopped(t, now, data.settings.idleMinutes);
+    const remaining = targetMin(t) - Math.round(workedMs(settled, now) / MIN);
     return newTask(t.name, Math.max(remaining, 15), date, true);
   });
   const tasks = data.tasks.map((t) =>
-    left.includes(t) ? { ...stopped(t, now), closed: 'carried' as const } : t,
+    left.includes(t)
+      ? { ...stopped(t, now, data.settings.idleMinutes), closed: 'carried' as const }
+      : t,
   );
   return { ...data, tasks: [...tasks, ...copies] };
 }
@@ -207,7 +240,9 @@ export function dropTasks(data: AppData, ids: string[], now: number): AppData {
   return {
     ...data,
     tasks: data.tasks.map((t) =>
-      ids.includes(t.id) && isOpen(t) ? { ...stopped(t, now), closed: 'dropped' as const } : t,
+      ids.includes(t.id) && isOpen(t)
+        ? { ...stopped(t, now, data.settings.idleMinutes), closed: 'dropped' as const }
+        : t,
     ),
   };
 }
@@ -215,7 +250,7 @@ export function dropTasks(data: AppData, ids: string[], now: number): AppData {
 export function summarize(data: AppData, date: string, now: number) {
   const tasks = data.tasks.filter((t) => t.date === date);
   const rows = tasks.map((t) => {
-    const realMin = Math.round(elapsedMs(t, now) / MIN);
+    const realMin = Math.round(workedMs(t, now) / MIN);
     return {
       id: t.id, name: t.name, done: t.done, planned: t.planned,
       estimateMin: t.estimateMin, realMin, diffMin: realMin - t.estimateMin,

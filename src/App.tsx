@@ -53,7 +53,11 @@ function App() {
 
   useScheduler(data, apply);
   // Only the tab changes, so an open form or settings stay under the person's hands.
-  useWorkday(data, apply, setTab);
+  useWorkday(data, apply, (screen) => {
+    setTab(screen);
+    // Nobody is looking at the window, so bring it back to where the question is.
+    if (!document.hasFocus()) setView((v) => (v === 'settings' || v === 'categories' ? 'home' : v));
+  });
 
   useEffect(() => {
     // Decided once: adding the first payment must not jump to another tab.
