@@ -81,3 +81,22 @@ describe('settings defaults', () => {
     expect(withSettings({ emailAlerts: 'si' }).emailAlerts).toBe(false);
   });
 });
+
+describe('parseData: Mi día', () => {
+  it('fills tasks and workday settings missing from older files', () => {
+    const old = JSON.parse(JSON.stringify(emptyData()));
+    delete old.tasks;
+    delete old.settings.workStart;
+    delete old.settings.dayPlanner;
+    old.settings.idleMinutes = 0;
+    const data = parseData(JSON.stringify(old));
+    expect(data.tasks).toEqual([]);
+    expect(data.settings).toMatchObject({ workStart: '08:00', dayPlanner: true, idleMinutes: 10 });
+  });
+
+  it('keeps tasks and drops broken ones', () => {
+    const task = { id: 't', name: 'Informe', date: '2026-12-28', estimateMin: 30, spentMs: 0 };
+    const data = parseData(JSON.stringify({ ...emptyData(), tasks: [task, { id: 'x' }] }));
+    expect(data.tasks).toEqual([task]);
+  });
+});

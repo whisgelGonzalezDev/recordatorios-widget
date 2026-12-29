@@ -1,6 +1,6 @@
 import { defaultCategories, ensureCategory } from './domain/categories';
 import { emptyData } from './domain/items';
-import type { AppData, Item, Person, Settings } from './domain/types';
+import type { AppData, Item, Person, Settings, Task } from './domain/types';
 
 export class DataError extends Error {
   constructor(message: string) {
@@ -54,7 +54,14 @@ export function parseData(raw: string | null): AppData {
   }
 
   const data = parsed as unknown as AppData;
-  return { ...data, people: validPeople(parsed.people), settings: fillSettings(parsed.settings) };
+  return {
+    ...data,
+    people: validPeople(parsed.people),
+    tasks: validTasks(parsed.tasks),
+    dayPromptDate: typeof parsed.dayPromptDate === 'string' ? parsed.dayPromptDate : null,
+    summaryPromptDate: typeof parsed.summaryPromptDate === 'string' ? parsed.summaryPromptDate : null,
+    settings: fillSettings(parsed.settings),
+  };
 }
 
 function validPeople(raw: unknown): Person[] {
@@ -65,13 +72,35 @@ function validPeople(raw: unknown): Person[] {
   );
 }
 
+function validTasks(raw: unknown): Task[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(
+    (t): t is Task =>
+      isRecord(t) && typeof t.id === 'string' && typeof t.name === 'string' &&
+      typeof t.date === 'string' && typeof t.estimateMin === 'number' &&
+      typeof t.spentMs === 'number',
+  );
+}
+
+const isTime = (value: unknown) => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(value));
+
 function fillSettings(raw: Record<string, unknown>): Settings {
   const defaults = emptyData().settings;
   const settings = { ...defaults, ...raw } as Settings;
   const lead = settings.defaultLeadDays;
   return {
     ...settings,
-    dailyTime: /^([01]\d|2[0-3]):[0-5]\d$/.test(settings.dailyTime) ? settings.dailyTime : defaults.dailyTime,
+    dailyTime: isTime(settings.dailyTime) ? settings.dailyTime : defaults.dailyTime,
+    dayPlanner: settings.dayPlanner !== false,
+    workStart: isTime(settings.workStart) ? settings.workStart : defaults.workStart,
+    workEnd: isTime(settings.workEnd) ? settings.workEnd : defaults.workEnd,
+    workDays: Array.isArray(settings.workDays)
+      ? settings.workDays.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6)
+      : defaults.workDays,
+    idleMinutes:
+      Number.isInteger(settings.idleMinutes) && settings.idleMinutes >= 2 && settings.idleMinutes <= 120
+        ? settings.idleMinutes
+        : defaults.idleMinutes,
     defaultLeadDays: Number.isInteger(lead) && lead >= 0 && lead <= 365 ? lead : defaults.defaultLeadDays,
     theme: ['system', 'light', 'dark'].includes(settings.theme) ? settings.theme : defaults.theme,
     backupDir: typeof settings.backupDir === 'string' ? settings.backupDir : null,
@@ -96,6 +125,9 @@ function migrateV1(old: Record<string, unknown>): AppData {
     items,
     categories,
     people: [],
+    tasks: [],
+    dayPromptDate: null,
+    summaryPromptDate: null,
     settings: fillSettings(old.settings as Record<string, unknown>),
     lastPaid,
     lastDailyDate: (old.lastDailyDate as string | null | undefined) ?? null,

@@ -35,7 +35,7 @@ export function useAutoBackup(
         if (current === null) return;
         const written = localStorage.getItem(WRITTEN_KEY);
         const ownsFolder = written !== null && written.startsWith(`${dir}\n`);
-        if (!shouldWriteCopy(current.items.length, ownsFolder)) return;
+        if (!shouldWriteCopy(current.items.length + current.tasks.length, ownsFolder)) return;
         const today = todayISO(new Date());
         try {
           if (written === stamp && (await invoke<string | null>('latest_backup', { dir })) !== null) {

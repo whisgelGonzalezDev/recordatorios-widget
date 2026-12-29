@@ -1,4 +1,5 @@
 mod backups;
+mod idle;
 mod notifications;
 mod storage;
 mod tray;
@@ -36,6 +37,16 @@ fn backup_data(app: tauri::AppHandle, name: String) -> Result<(), String> {
 #[tauri::command]
 fn set_tray_alert(app: tauri::AppHandle, alert: bool) -> Result<(), String> {
     tray::set_alert(&app, alert)
+}
+
+#[tauri::command]
+fn idle_ms() -> u64 {
+    idle::idle_ms()
+}
+
+#[tauri::command]
+fn show_window(app: tauri::AppHandle) {
+    tray::show_main_window(&app);
 }
 
 #[tauri::command]
@@ -142,6 +153,8 @@ pub fn run() {
             backup_data,
             data_path,
             set_tray_alert,
+            idle_ms,
+            show_window,
             write_file,
             report_load_error,
             notifications_blocked,

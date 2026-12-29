@@ -30,6 +30,12 @@ export interface Settings {
   backupDir: string | null;
   lastBackupDate: string | null;
   emailAlerts: boolean;
+  dayPlanner: boolean;
+  workStart: string;
+  workEnd: string;
+  /** 0 is Sunday. */
+  workDays: number[];
+  idleMinutes: number;
 }
 
 export type CategoryColor =
@@ -58,11 +64,35 @@ export interface Person {
   email: string;
 }
 
+export interface Task {
+  id: string;
+  name: string;
+  date: string;
+  estimateMin: number;
+  extraMin: number;
+  /** Time already banked; the running stretch is counted from startedAt. */
+  spentMs: number;
+  startedAt: number | null;
+  done: boolean;
+  closed: 'carried' | 'dropped' | null;
+  planned: boolean;
+  /** Highest notice sent and highest one answered. */
+  warned: number;
+  seen: number;
+  seenAt: number;
+  awaySince: number | null;
+  /** Absent time still waiting for the person to say whether it counts. */
+  awayMs: number;
+}
+
 export interface AppData {
   version: 2;
   items: Item[];
   categories: Category[];
   people: Person[];
+  tasks: Task[];
+  dayPromptDate: string | null;
+  summaryPromptDate: string | null;
   settings: Settings;
   lastPaid: Item | null;
   lastDailyDate: string | null;
